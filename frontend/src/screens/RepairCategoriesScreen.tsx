@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -13,15 +14,18 @@ import { repairCategories as categories } from '../data/repairCategories';
 
 type RepairCategoriesScreenProps = {
   initialSelectedCategory?: string | null;
+  backLabel?: string;
   onBack: () => void;
   onSelectGuide: (guideId: string) => void;
 };
 
 export default function RepairCategoriesScreen({
   initialSelectedCategory = null,
+  backLabel = '← Home',
   onBack,
   onSelectGuide,
 }: RepairCategoriesScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [searchText, setSearchText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(
     initialSelectedCategory,
@@ -32,7 +36,9 @@ export default function RepairCategoriesScreen({
     if (!query) return categories;
 
     return categories.filter((category) =>
-      category.title.toLocaleLowerCase().includes(query),
+      `${category.title} ${category.subtitle}`
+        .toLocaleLowerCase()
+        .includes(query),
     );
   }, [searchText]);
 
@@ -58,7 +64,7 @@ export default function RepairCategoriesScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.backText}>← Home</Text>
+              <Text style={styles.backText}>{backLabel}</Text>
             </Pressable>
             <Text style={styles.brand}>Fix-Mate</Text>
           </View>
@@ -142,7 +148,10 @@ export default function RepairCategoriesScreen({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
                     key={category.title}
-                    onPress={() => setSelectedCategory(category.title)}
+                    onPress={() => {
+                      setSelectedCategory(category.title);
+                      onSelectGuide(category.guideId);
+                    }}
                     style={({ pressed }) => [
                       styles.categoryCard,
                       isSelected && styles.categoryCardSelected,
@@ -180,13 +189,13 @@ export default function RepairCategoriesScreen({
               <Text style={styles.emptyIcon}>🔎</Text>
               <Text style={styles.emptyTitle}>No categories found</Text>
               <Text style={styles.emptyMessage}>
-                Try another search, such as “plumbing” or “furniture”.
+                Try “stove”, “light switch”, “adapter”, or “plumbing”.
               </Text>
             </View>
           )}
 
           <View style={styles.listHeading}>
-            <Text style={styles.listTitle}>Sample repair guides</Text>
+            <Text style={styles.listTitle}>Repair guides</Text>
           </View>
           <View style={styles.guideList}>
             {repairGuides.map((guide) => (
@@ -237,7 +246,7 @@ const colors = {
   redText: '#9A3412',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

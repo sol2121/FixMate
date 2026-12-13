@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -61,6 +62,7 @@ function getTechnicianName(technicianId: string | null) {
 }
 
 function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
+  const styles = useThemedStyles(baseStyles);
   const statusColor = statusColors[status];
   return (
     <View
@@ -83,6 +85,7 @@ function RequestCard({
   request: DemoServiceRequest;
   onPress: () => void;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -127,6 +130,7 @@ export default function MyServiceRequestsScreen({
   onSelectRequest,
   backLabel = '← Home',
 }: MyServiceRequestsScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [searchText, setSearchText] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('All');
 
@@ -291,7 +295,7 @@ const colors = {
   slate600: '#475569',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

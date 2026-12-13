@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
@@ -34,6 +35,7 @@ const suggestedPrompts = [
 export default function AIAssistantScreen({
   onBack,
 }: AIAssistantScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -289,7 +291,7 @@ const colors = {
   warningText: '#9A3412',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

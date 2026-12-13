@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import {
   Pressable,
   SafeAreaView,
@@ -103,6 +104,7 @@ function buildTimeline(request: DemoServiceRequest): TimelineEvent[] {
 }
 
 function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
+  const styles = useThemedStyles(baseStyles);
   const color =
     status === 'Pending'
       ? styles.pendingBadge
@@ -140,6 +142,7 @@ function TimelineItem({
   index: number;
   isLast: boolean;
 }) {
+  const styles = useThemedStyles(baseStyles);
   const markerStyle =
     event.state === 'complete'
       ? styles.markerComplete
@@ -202,6 +205,7 @@ function TimelineItem({
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.detailRow}>
       <Text style={styles.detailLabel}>{label}</Text>
@@ -215,6 +219,7 @@ export default function RequestTrackingScreen({
   onBack,
   onOpenPayment,
 }: RequestTrackingScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const request = demoServiceRequests.find(({ id }) => id === requestId);
   const technician = request?.technicianId
     ? demoTechnicians.find(({ id }) => id === request.technicianId)
@@ -404,7 +409,7 @@ const colors = {
   redText: '#B42318',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

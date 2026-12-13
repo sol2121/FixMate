@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import type { ReactNode } from 'react';
 import {
   Alert,
@@ -24,6 +25,7 @@ function ProfileSection({
   title: string;
   children: ReactNode;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -37,6 +39,7 @@ export default function TechnicianProfileScreen({
   onBack,
   onRequestService,
 }: TechnicianProfileScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const technician = demoTechnicians.find(({ id }) => id === technicianId);
 
   const showContactDemoMessage = () => {
@@ -281,7 +284,7 @@ const colors = {
   mutedBackground: '#F1F5F9',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

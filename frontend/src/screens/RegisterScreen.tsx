@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useThemedStyles } from '../theme/ThemeContext';
+import { useRef, useState } from 'react';
 import {
-  Alert,
   KeyboardAvoidingView,
+  PanResponder,
   Platform,
   Pressable,
   SafeAreaView,
@@ -12,12 +13,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { DemoAuthResult, DemoRegistration } from '../auth/demoAuth';
+import { useTheme } from '../theme/ThemeContext';
 
 type Language = 'en' | 'am';
 
 type RegisterScreenProps = {
   onLogin: () => void;
-  onRegister: () => void;
+  onRegister: (registration: DemoRegistration) => DemoAuthResult;
   onBack: () => void;
 };
 
@@ -26,12 +29,20 @@ export default function RegisterScreen({
   onRegister,
   onBack,
 }: RegisterScreenProps) {
+  const styles = useThemedStyles(baseStyles);
+  const { mode } = useTheme();
   const [language, setLanguage] = useState<Language>('en');
+  const [role, setRole] = useState<'customer' | 'technician'>('customer');
   const [fullName, setFullName] = useState('');
+  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [specialty, setSpecialty] = useState('');
+  const [experienceYears, setExperienceYears] = useState('');
+  const [serviceArea, setServiceArea] = useState('');
+  const [qualifications, setQualifications] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -46,11 +57,11 @@ export default function RegisterScreen({
       ? 'ከአካባቢዎ ባለሙያዎች ጋር ይገናኙ።'
       : 'Join Fix-Mate for repair guidance and local professionals.',
     fullName: isAmharic ? 'ሙሉ ስም' : 'Full Name',
+    username: isAmharic ? 'የተጠቃሚ ስም' : 'Username',
     phone: isAmharic ? 'ስልክ ቁጥር' : 'Mobile Phone',
-    email: isAmharic ? 'ኢሜይል (አማራጭ)' : 'Email Address (Optional)',
+    email: isAmharic ? 'ኢሜይል' : 'Email Address',
     password: isAmharic ? 'የይለፍ ቃል' : 'Password',
     confirm: isAmharic ? 'የይለፍ ቃል ያረጋግጡ' : 'Confirm Password',
-    create: isAmharic ? 'መለያ ፍጠር' : 'Create Account',
     terms: isAmharic
       ? 'የአገልግሎት ውሉን እና የግላዊነት ፖሊሲውን ተቀብያለሁ።'
       : 'I agree to the Terms of Service and Privacy Policy.',
@@ -58,10 +69,23 @@ export default function RegisterScreen({
       ? 'አስቀድመው መለያ አለዎት?'
       : 'Already have an account?',
     login: isAmharic ? 'ግባ' : 'Sign In',
-    technician: isAmharic
-      ? 'የጥገና ባለሙያ ነዎት?'
-      : 'Are you a technician?',
   };
+  const setSelectedRole = (selectedRole: 'customer' | 'technician') => {
+    setRole(selectedRole);
+    setErrors({});
+  };
+
+  const roleSwipeResponder = useRef(
+    PanResponder.create({
+      onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
+        Math.abs(gestureState.dx) >= 70 &&
+        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.3,
+      onPanResponderRelease: (_event, gestureState) => {
+        setRole(gestureState.dx < 0 ? 'technician' : 'customer');
+        setErrors({});
+      },
+    }),
+  ).current;
 
   const passwordStrength = () => {
     if (!password) return 0;
@@ -83,6 +107,10 @@ export default function RegisterScreen({
         : 'Please enter your full name.';
     }
 
+    if (username.trim().length < 3) {
+      newErrors.username = 'Username must contain at least 3 characters.';
+    }
+
     const cleanPhone = phone.replace(/\s/g, '');
     if (!/^9\d{8}$/.test(cleanPhone)) {
       newErrors.phone = isAmharic
@@ -90,7 +118,7 @@ export default function RegisterScreen({
         : 'Enter a valid 9-digit Ethiopian mobile number.';
     }
 
-    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       newErrors.email = 'Enter a valid email address.';
     }
 
@@ -112,13 +140,48 @@ export default function RegisterScreen({
         : 'You must accept the terms to continue.';
     }
 
+    if (role === 'technician') {
+      if (!specialty.trim()) {
+        newErrors.specialty = 'Enter your primary repair skill or specialty.';
+      }
+      if (!/^\d{1,2}$/.test(experienceYears) || Number(experienceYears) < 0) {
+        newErrors.experienceYears = 'Enter your experience in whole years.';
+      }
+      if (!serviceArea.trim()) {
+        newErrors.serviceArea = 'Enter the area where you provide service.';
+      }
+      if (!qualifications.trim()) {
+        newErrors.qualifications =
+          'Describe your relevant qualifications or experience.';
+      }
+    }
+
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleRegister = () => {
     if (!validateForm()) return;
-    onRegister();
+    const result = onRegister({
+      role,
+      fullName: fullName.trim(),
+      username: username.trim(),
+      phone: phone.replace(/\s/g, ''),
+      email: email.trim(),
+      password,
+      ...(role === 'technician'
+        ? {
+            specialty: specialty.trim(),
+            experienceYears: Number(experienceYears),
+            serviceArea: serviceArea.trim(),
+            qualifications: qualifications.trim(),
+          }
+        : {}),
+    });
+
+    if (!result.success) {
+      setErrors({ submit: result.message });
+    }
   };
 
   const errorText = (message?: string) => {
@@ -126,22 +189,9 @@ export default function RegisterScreen({
     return <Text style={styles.errorText}>{message}</Text>;
   };
 
-  const showTechnicianNotice = () => {
-    const title = 'Technician Registration';
-    const message =
-      'The separate technician registration screen will be developed next.';
-
-    if (Platform.OS === 'web') {
-      window.alert(`${title}\n\n${message}`);
-      return;
-    }
-
-    Alert.alert(title, message);
-  };
-
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
+      <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
       <KeyboardAvoidingView
         style={styles.keyboardAvoidingView}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -196,7 +246,9 @@ export default function RegisterScreen({
               <Text style={styles.location}>Dilla, Ethiopia</Text>
             </View>
             <View style={styles.customerBadge}>
-              <Text style={styles.customerBadgeText}>Customer</Text>
+              <Text style={styles.customerBadgeText}>
+                {role === 'customer' ? 'Customer' : 'Technician'}
+              </Text>
             </View>
           </View>
 
@@ -205,7 +257,50 @@ export default function RegisterScreen({
             <Text style={styles.subtitle}>{labels.subtitle}</Text>
           </View>
 
+          <View
+            {...roleSwipeResponder.panHandlers}
+          >
+            <View
+              accessibilityLabel="Choose account type. Swipe horizontally to switch."
+              style={styles.roleSelector}
+            >
+              {(['customer', 'technician'] as const).map((option) => (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: role === option }}
+                  key={option}
+                  onPress={() => setSelectedRole(option)}
+                  style={[
+                    styles.roleOption,
+                    role === option && styles.roleOptionSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.roleOptionTitle,
+                      role === option && styles.roleOptionTitleSelected,
+                    ]}
+                  >
+                    {option === 'customer' ? 'Customer' : 'Technician'}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+            <Text style={styles.roleHint}>
+              Swipe left or right to switch registration forms.
+            </Text>
+
           <View style={styles.formCard}>
+            <View style={styles.demoNotice}>
+              <Text style={styles.demoNoticeTitle}>
+                Temporary demo account
+              </Text>
+              <Text style={styles.demoNoticeText}>
+                This frontend-only account is kept in memory for this app
+                session. It is not a permanent or secure account.
+              </Text>
+            </View>
+
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>{labels.fullName} *</Text>
               <TextInput
@@ -218,6 +313,37 @@ export default function RegisterScreen({
                 autoCapitalize="words"
               />
               {errorText(errors.fullName)}
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{labels.username} *</Text>
+              <TextInput
+                accessibilityLabel={labels.username}
+                style={styles.input}
+                placeholder="Choose a username"
+                placeholderTextColor={colors.slate400}
+                value={username}
+                onChangeText={setUsername}
+                autoCapitalize="none"
+                autoCorrect={false}
+              />
+              {errorText(errors.username)}
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{labels.email} *</Text>
+              <TextInput
+                accessibilityLabel={labels.email}
+                style={styles.input}
+                placeholder="name@example.com"
+                placeholderTextColor={colors.slate400}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                value={email}
+                onChangeText={setEmail}
+              />
+              {errorText(errors.email)}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -241,21 +367,6 @@ export default function RegisterScreen({
                 SMS verification will be connected later.
               </Text>
               {errorText(errors.phone)}
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>{labels.email}</Text>
-              <TextInput
-                accessibilityLabel={labels.email}
-                style={styles.input}
-                placeholder="name@example.com"
-                placeholderTextColor={colors.slate400}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                value={email}
-                onChangeText={setEmail}
-              />
-              {errorText(errors.email)}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -353,6 +464,68 @@ export default function RegisterScreen({
                 )}
             </View>
 
+            {role === 'technician' && (
+              <>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    Primary skill or specialty *
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Primary skill or specialty"
+                    style={styles.input}
+                    placeholder="e.g. Plumbing"
+                    placeholderTextColor={colors.slate400}
+                    value={specialty}
+                    onChangeText={setSpecialty}
+                  />
+                  {errorText(errors.specialty)}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Years of experience *</Text>
+                  <TextInput
+                    accessibilityLabel="Years of experience"
+                    style={styles.input}
+                    placeholder="e.g. 3"
+                    placeholderTextColor={colors.slate400}
+                    keyboardType="number-pad"
+                    value={experienceYears}
+                    onChangeText={setExperienceYears}
+                  />
+                  {errorText(errors.experienceYears)}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Service area *</Text>
+                  <TextInput
+                    accessibilityLabel="Service area"
+                    style={styles.input}
+                    placeholder="e.g. Dilla Central"
+                    placeholderTextColor={colors.slate400}
+                    value={serviceArea}
+                    onChangeText={setServiceArea}
+                  />
+                  {errorText(errors.serviceArea)}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    Qualifications and experience *
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Qualifications and experience"
+                    style={[styles.input, styles.multilineInput]}
+                    placeholder="Describe relevant training and experience"
+                    placeholderTextColor={colors.slate400}
+                    multiline
+                    value={qualifications}
+                    onChangeText={setQualifications}
+                  />
+                  {errorText(errors.qualifications)}
+                </View>
+              </>
+            )}
+
             <View style={styles.termsGroup}>
               <Pressable
                 accessibilityRole="checkbox"
@@ -383,21 +556,13 @@ export default function RegisterScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.primaryButtonText}>{labels.create} →</Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.technicianCard}>
-            <Text style={styles.technicianTitle}>{labels.technician}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={showTechnicianNotice}
-              style={styles.technicianLink}
-            >
-              <Text style={styles.technicianLinkText}>
-                Register as a technician →
+              <Text style={styles.primaryButtonText}>
+                Create {role === 'customer' ? 'Customer' : 'Technician'} Account
+                {' →'}
               </Text>
             </Pressable>
+            {errorText(errors.submit)}
+            </View>
           </View>
 
           <View style={styles.loginPrompt}>
@@ -430,7 +595,7 @@ const colors = {
   red600: '#DC2626',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
@@ -540,6 +705,64 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 4,
   },
+  roleSelector: {
+    backgroundColor: colors.lavender,
+    borderRadius: 12,
+    flexDirection: 'row',
+    padding: 4,
+  },
+  roleOption: {
+    alignItems: 'center',
+    borderRadius: 9,
+    flex: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 10,
+  },
+  roleOptionSelected: {
+    backgroundColor: colors.white,
+    borderColor: colors.slate200,
+    borderWidth: 1,
+    shadowColor: colors.navy,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  roleOptionTitle: {
+    color: colors.slate600,
+    fontSize: 14,
+    fontWeight: '700',
+    textAlign: 'center',
+  },
+  roleOptionTitleSelected: {
+    color: colors.navy,
+  },
+  roleHint: {
+    color: colors.slate500,
+    fontSize: 11,
+    marginBottom: 12,
+    marginTop: 6,
+    textAlign: 'center',
+  },
+  demoNotice: {
+    backgroundColor: '#EEF4FA',
+    borderRadius: 10,
+    marginBottom: 16,
+    padding: 12,
+  },
+  demoNoticeTitle: {
+    color: colors.navy,
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  demoNoticeText: {
+    color: colors.slate600,
+    fontSize: 11,
+    lineHeight: 16,
+    marginTop: 3,
+  },
   formCard: {
     backgroundColor: colors.white,
     borderColor: '#F1F5F9',
@@ -565,6 +788,11 @@ const styles = StyleSheet.create({
     fontSize: 14,
     height: 44,
     paddingHorizontal: 12,
+  },
+  multilineInput: {
+    height: 92,
+    paddingTop: 10,
+    textAlignVertical: 'top',
   },
   phoneRow: {
     flexDirection: 'row',
@@ -709,25 +937,6 @@ const styles = StyleSheet.create({
     color: colors.white,
     fontSize: 14,
     fontWeight: '700',
-  },
-  technicianCard: {
-    backgroundColor: colors.lavender,
-    borderRadius: 12,
-    marginTop: 16,
-    padding: 12,
-  },
-  technicianTitle: {
-    color: colors.navy,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  technicianLink: {
-    marginTop: 4,
-  },
-  technicianLinkText: {
-    color: colors.teal,
-    fontSize: 12,
-    fontWeight: '600',
   },
   loginPrompt: {
     alignItems: 'center',

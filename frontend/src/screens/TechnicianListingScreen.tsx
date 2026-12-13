@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -26,6 +27,7 @@ export default function TechnicianListingScreen({
   onBack,
   onSelectTechnician,
 }: TechnicianListingScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [searchText, setSearchText] = useState('');
   const [selectedSpecialty, setSelectedSpecialty] =
     useState('All specialties');
@@ -304,7 +306,7 @@ const colors = {
   mutedBackground: '#F1F5F9',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

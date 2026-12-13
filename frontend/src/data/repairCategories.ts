@@ -2,58 +2,41 @@ export type RepairCategory = {
   title: string;
   icon: string;
   subtitle: string;
-  safetyNote?: string;
+  safetyNote: string;
+  guideId: string;
 };
 
 export const repairCategories: RepairCategory[] = [
   {
-    title: 'Electrical',
+    title: 'Electric stove-related problems',
     icon: '⚡',
-    subtitle: 'Wiring, lighting and electrical concerns.',
+    subtitle: 'General warning signs and safe next steps for a stove.',
     safetyNote:
-      'Electrical work can be dangerous. Contact a qualified electrician; this demo does not provide repair instructions.',
+      'Do not open the stove or touch wiring. Stop using it if you notice smoke, sparks, a burning smell, or visible damage, and contact a qualified technician.',
+    guideId: 'electric-stove-problem',
   },
   {
-    title: 'Plumbing',
+    title: 'Light switch problems',
+    icon: '💡',
+    subtitle: 'Notice common switch issues and when to call an electrician.',
+    safetyNote:
+      'Do not remove the switch cover or touch wiring. A hot, sparking, buzzing, or damaged switch needs assessment by a qualified electrician.',
+    guideId: 'light-switch-problem',
+  },
+  {
+    title: 'Power adapter problems',
+    icon: '🔌',
+    subtitle: 'Identify adapter warning signs without opening it.',
+    safetyNote:
+      'Do not use or open an adapter that is hot, damaged, wet, sparking, or smells burnt. Contact a qualified technician if it appears unsafe.',
+    guideId: 'power-adapter-problem',
+  },
+  {
+    title: 'Basic plumbing and water-related problems',
     icon: '🚰',
-    subtitle: 'Leaks, taps, drains and water-flow concerns.',
+    subtitle: 'Leaks, taps, and other basic water-related concerns.',
     safetyNote:
-      'For gas lines, major leaks or other hazards, contact a qualified technician. Do not attempt hazardous repairs.',
-  },
-  {
-    title: 'Home Appliances',
-    icon: '🧺',
-    subtitle: 'Help with common household appliance issues.',
-    safetyNote:
-      'For gas-powered, high-voltage or otherwise unsafe appliances, contact a qualified technician.',
-  },
-  {
-    title: 'Electronics',
-    icon: '📱',
-    subtitle: 'Phones, televisions and everyday electronic devices.',
-  },
-  {
-    title: 'Computer & IT',
-    icon: '💻',
-    subtitle: 'Computer setup, software and connectivity concerns.',
-  },
-  {
-    title: 'Furniture',
-    icon: '🪑',
-    subtitle: 'Furniture assembly, adjustment and repair needs.',
-  },
-  {
-    title: 'Automotive',
-    icon: '🚗',
-    subtitle: 'Vehicle maintenance and repair concerns.',
-    safetyNote:
-      'Vehicle repairs can affect safety. Contact a qualified mechanic, especially for brakes, steering, fuel or electrical systems.',
-  },
-  {
-    title: 'Construction & Maintenance',
-    icon: '🏗️',
-    subtitle: 'General property maintenance and construction concerns.',
-    safetyNote:
-      'For structural damage, gas hazards or work requiring permits, contact a qualified professional.',
+      'Keep away from water near electrical equipment. For a major leak or any gas smell, move away and contact a qualified professional or local emergency service.',
+    guideId: 'basic-plumbing-water-problem',
   },
 ];

@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useState } from 'react';
 import type { KeyboardTypeOptions } from 'react-native';
 import {
@@ -69,6 +70,7 @@ function FormLabel({
   title: string;
   required?: boolean;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <Text style={styles.fieldLabel}>
       {title}
@@ -78,6 +80,7 @@ function FormLabel({
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}</Text>
@@ -90,6 +93,7 @@ export default function ServiceRequestScreen({
   selectedTechnicianId,
   onBack,
 }: ServiceRequestScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [step, setStep] = useState<RequestStep>('form');
   const [technicianOptionsVisible, setTechnicianOptionsVisible] =
     useState(false);
@@ -617,7 +621,7 @@ const colors = {
   redText: '#9A3412',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
