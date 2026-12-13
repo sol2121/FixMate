@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -53,6 +54,7 @@ function NotificationCard({
   onMarkRead: () => void;
   onDismiss: () => void;
 }) {
+  const styles = useThemedStyles(baseStyles);
   const icon = notificationIcons[notification.type];
 
   return (
@@ -136,6 +138,7 @@ export default function NotificationsScreen({
   onDismiss,
   onOpenTracking,
 }: NotificationsScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [filter, setFilter] = useState<NotificationFilter>('All');
   const unreadCount = notifications.filter(
     (notification) => !notification.isRead,
@@ -317,7 +320,7 @@ const colors = {
   slate600: '#475569',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

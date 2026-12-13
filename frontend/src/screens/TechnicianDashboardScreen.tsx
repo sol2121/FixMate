@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useState } from 'react';
 import {
   Pressable,
@@ -50,6 +51,7 @@ function StatCard({
   icon: string;
   accent: 'teal' | 'blue' | 'green' | 'amber';
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.statCard}>
       <View style={[styles.statIcon, styles[`statIcon_${accent}`]]}>
@@ -69,6 +71,7 @@ function StatCard({
 }
 
 function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
+  const styles = useThemedStyles(baseStyles);
   const style =
     status === 'Pending'
       ? styles.statusPending
@@ -92,6 +95,7 @@ export default function TechnicianDashboardScreen({
   onBack,
   onUpdateRequest,
 }: TechnicianDashboardScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [selectedTechnicianId, setSelectedTechnicianId] = useState(
     demoTechnicians.find((technician) => technician.fullName === 'Sara Bekele')
       ?.id ?? demoTechnicians[0].id,
@@ -233,7 +237,7 @@ export default function TechnicianDashboardScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.backButtonText}>← Customer Home</Text>
+              <Text style={styles.backButtonText}>← Return to welcome page</Text>
             </Pressable>
             <View style={styles.roleBadge}>
               <Text style={styles.roleBadgeText}>TECHNICIAN DEMO</Text>
@@ -455,7 +459,7 @@ export default function TechnicianDashboardScreen({
               onPress={onBack}
               style={styles.quickLink}
             >
-              <Text style={styles.quickLinkText}>Return to customer experience</Text>
+              <Text style={styles.quickLinkText}>Return to welcome page to switch roles</Text>
               <Text style={styles.quickLinkArrow}>→</Text>
             </Pressable>
           </View>
@@ -485,7 +489,7 @@ const colors = {
   red: '#B42318',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

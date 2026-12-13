@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useState } from 'react';
 import {
   BackHandler,
@@ -78,6 +79,7 @@ function SummaryRow({
   value: string;
   emphasized?: boolean;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={[styles.summaryRow, emphasized && styles.totalRow]}>
       <Text
@@ -104,6 +106,7 @@ export default function PaymentScreen({
   requestId,
   onBack,
 }: PaymentScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [selectedMethod, setSelectedMethod] =
     useState<PaymentMethodId | null>(null);
   const [step, setStep] = useState<PaymentStep>('method');
@@ -492,7 +495,7 @@ const colors = {
   redBackground: '#FEF2F2',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

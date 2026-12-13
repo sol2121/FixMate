@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Alert,
   BackHandler,
   Pressable,
   Platform,
@@ -14,7 +13,6 @@ import {
 } from 'react-native';
 import AIAssistantScreen from './src/screens/AIAssistantScreen';
 import AdminDashboardScreen from './src/screens/AdminDashboardScreen';
-import LoginScreen from './src/screens/LoginScreen';
 import MyServiceRequestsScreen from './src/screens/MyServiceRequestsScreen';
 import NotificationsScreen from './src/screens/NotificationsScreen';
 import PaymentScreen from './src/screens/PaymentScreen';
@@ -28,18 +26,30 @@ import TechnicianDashboardScreen from './src/screens/TechnicianDashboardScreen';
 import TechnicianProfileScreen from './src/screens/TechnicianProfileScreen';
 import UserProfileScreen from './src/screens/UserProfileScreen';
 import WelcomeScreen from './src/screens/WelcomeScreen';
+import type { AccountRole } from './src/types/accountRole';
+import {
+  authenticateDemoUser,
+  registerDemoUser,
+  type DemoRegistration,
+} from './src/auth/demoAuth';
 import { demoTechnicians } from './src/data/demoTechnicians';
 import { demoNotifications } from './src/data/demoNotifications';
 import {
   demoServiceRequests,
   type DemoServiceRequestStatus,
 } from './src/data/demoServiceRequests';
+import { repairCategories } from './src/data/repairCategories';
+import {
+  ThemeProvider,
+  useTheme,
+  useThemedStyles,
+} from './src/theme/ThemeContext';
 
 type Tab = 'Home' | 'Requests' | 'AI Assistant' | 'Profile';
+type GuideReturnScreen = 'home';
 type AppScreen =
   | 'welcome'
   | 'home'
-  | 'login'
   | 'register'
   | 'categories'
   | 'guide'
@@ -55,24 +65,6 @@ type AppScreen =
   | 'notifications'
   | 'assistant';
 
-const categories = [
-  { name: 'Electrical', icon: '⚡' },
-  { name: 'Plumbing', icon: '🚰' },
-  { name: 'Electronics', icon: '📱' },
-  { name: 'Appliances', icon: '🧺' },
-  { name: 'Computers', icon: '💻' },
-  { name: 'Furniture', icon: '🪑' },
-];
-
-const homeCategoryToBrowseCategory: Record<string, string> = {
-  Electrical: 'Electrical',
-  Plumbing: 'Plumbing',
-  Electronics: 'Electronics',
-  Appliances: 'Home Appliances',
-  Computers: 'Computer & IT',
-  Furniture: 'Furniture',
-};
-
 const navigationItems: { label: Tab; icon: string }[] = [
   { label: 'Home', icon: '⌂' },
   { label: 'Requests', icon: '▤' },
@@ -81,13 +73,33 @@ const navigationItems: { label: Tab; icon: string }[] = [
 ];
 
 export default function App() {
+  return (
+    <ThemeProvider>
+      <ThemedApp />
+    </ThemeProvider>
+  );
+}
+
+function ThemedApp() {
+  const { mode } = useTheme();
+  return (
+    <>
+      <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
+      <FixMateApp />
+    </>
+  );
+}
+
+function FixMateApp() {
+  const { colors: themeColors } = useTheme();
+  const styles = useThemedStyles(baseStyles);
   const [searchText, setSearchText] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] = useState<Tab>('Home');
   const [currentScreen, setCurrentScreen] = useState<AppScreen>('welcome');
-  const [loginReturnScreen, setLoginReturnScreen] =
-    useState<'welcome' | 'home'>('welcome');
   const [initialCategory, setInitialCategory] = useState<string | null>(null);
+  const [guideReturnScreen, setGuideReturnScreen] =
+    useState<GuideReturnScreen>('home');
   const [selectedGuideId, setSelectedGuideId] = useState<string | null>(null);
   const [selectedTechnicianId, setSelectedTechnicianId] = useState<
     string | null
@@ -125,24 +137,20 @@ export default function App() {
       'hardwareBackPress',
       () => {
         if (currentScreen === 'register') {
-          setCurrentScreen('login');
-        } else if (currentScreen === 'login') {
-          if (loginReturnScreen === 'home') {
-            returnHome();
-          } else {
-            setCurrentScreen('welcome');
-          }
+          setCurrentScreen('welcome');
         } else if (currentScreen === 'guide') {
           setCurrentScreen('categories');
+        } else if (currentScreen === 'categories') {
+          setCurrentScreen(guideReturnScreen);
         } else if (currentScreen === 'assistant') {
           setCurrentScreen('home');
           setSelectedTab('Home');
         } else if (currentScreen === 'technicians') {
           returnHome();
         } else if (currentScreen === 'technicianDashboard') {
-          returnHome();
+          setCurrentScreen('welcome');
         } else if (currentScreen === 'adminDashboard') {
-          returnHome();
+          setCurrentScreen('welcome');
         } else if (currentScreen === 'technicianProfile') {
           setCurrentScreen('technicians');
         } else if (currentScreen === 'myRequests') {
@@ -164,7 +172,7 @@ export default function App() {
     return () => subscription.remove();
   }, [
     currentScreen,
-    loginReturnScreen,
+    guideReturnScreen,
     myRequestsReturnScreen,
     notificationsReturnScreen,
     requestTrackingReturnScreen,
@@ -185,13 +193,12 @@ export default function App() {
     returnHome();
   };
 
-  const openLogin = (returnScreen: 'welcome' | 'home') => {
-    setLoginReturnScreen(returnScreen);
-    setCurrentScreen('login');
-  };
-
-  const openCategories = (categoryName: string | null = null) => {
+  const openCategories = (
+    categoryName: string | null = null,
+    returnScreen: GuideReturnScreen = 'home',
+  ) => {
     setInitialCategory(categoryName);
+    setGuideReturnScreen(returnScreen);
     setCurrentScreen('categories');
   };
 
@@ -293,52 +300,26 @@ export default function App() {
     );
   };
 
-  const showLoginDemoMessage = () => {
-    const message =
-      'This is a frontend demo. Login is not connected, and you have not been authenticated.';
-
-    if (Platform.OS === 'web') {
-      window.alert(`Login demo\n\n${message}`);
-      return;
+  const navigateToDashboard = (role: AccountRole) => {
+    if (role === 'customer') {
+      setSelectedTab('Home');
+      setCurrentScreen('home');
+    } else if (role === 'technician') {
+      setCurrentScreen('technicianDashboard');
+    } else {
+      setCurrentScreen('adminDashboard');
     }
-
-    Alert.alert('Login demo', message);
-  };
-
-  const showRegistrationDemoMessage = () => {
-    const message =
-      'This is a frontend demo. Registration is not connected, and your details were not sent or saved.';
-
-    if (Platform.OS === 'web') {
-      window.alert(`Registration demo\n\n${message}`);
-      return;
-    }
-
-    Alert.alert('Registration demo', message);
   };
 
   if (currentScreen === 'welcome') {
     return (
       <WelcomeScreen
-        onLogin={() => openLogin('welcome')}
-        onRegister={() => setCurrentScreen('register')}
-      />
-    );
-  }
-
-  if (currentScreen === 'login') {
-    return (
-      <LoginScreen
-        onLogin={showLoginDemoMessage}
-        onRegister={() => setCurrentScreen('register')}
-        onBack={() => {
-          if (loginReturnScreen === 'home') {
-            returnHome();
-          } else {
-            setCurrentScreen('welcome');
-          }
+        onLogin={(identifier, password) => {
+          const result = authenticateDemoUser(identifier, password);
+          if (result.success) navigateToDashboard(result.role);
+          return result;
         }}
-        onExplore={returnHome}
+        onRegister={() => setCurrentScreen('register')}
       />
     );
   }
@@ -346,9 +327,13 @@ export default function App() {
   if (currentScreen === 'register') {
     return (
       <RegisterScreen
-        onLogin={() => setCurrentScreen('login')}
-        onRegister={showRegistrationDemoMessage}
-        onBack={() => setCurrentScreen('login')}
+        onLogin={() => setCurrentScreen('welcome')}
+        onRegister={(registration: DemoRegistration) => {
+          const result = registerDemoUser(registration);
+          if (result.success) navigateToDashboard(result.role);
+          return result;
+        }}
+        onBack={() => setCurrentScreen('welcome')}
       />
     );
   }
@@ -357,7 +342,8 @@ export default function App() {
     return (
       <RepairCategoriesScreen
         initialSelectedCategory={initialCategory}
-        onBack={returnHome}
+        backLabel="← Home"
+        onBack={() => setCurrentScreen(guideReturnScreen)}
         onSelectGuide={openGuide}
       />
     );
@@ -392,7 +378,7 @@ export default function App() {
     return (
       <TechnicianDashboardScreen
         requests={technicianDemoRequests}
-        onBack={returnHome}
+        onBack={() => setCurrentScreen('welcome')}
         onUpdateRequest={updateTechnicianDemoRequest}
       />
     );
@@ -402,7 +388,7 @@ export default function App() {
     return (
       <AdminDashboardScreen
         requests={technicianDemoRequests}
-        onBack={returnHome}
+        onBack={() => setCurrentScreen('welcome')}
         onUpdateRequest={updateTechnicianDemoRequest}
       />
     );
@@ -437,7 +423,7 @@ export default function App() {
         onOpenNotifications={() => openNotifications('userProfile')}
         onSignOut={() => {
           setSelectedTab('Home');
-          openLogin('home');
+          setCurrentScreen('welcome');
         }}
       />
     );
@@ -493,7 +479,6 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" />
       <View style={styles.screen}>
         <ScrollView
           contentContainerStyle={styles.scrollContent}
@@ -502,11 +487,27 @@ export default function App() {
         >
           <View style={styles.content}>
             <View style={styles.header}>
-              <View style={styles.brand}>
-                <View style={styles.logo}>
-                  <Text style={styles.logoIcon}>🔧</Text>
+              <View style={styles.headerLeft}>
+                <Pressable
+                  accessibilityLabel="Back to welcome page"
+                  accessibilityRole="button"
+                  onPress={() => {
+                    setSelectedTab('Home');
+                    setCurrentScreen('welcome');
+                  }}
+                  style={({ pressed }) => [
+                    styles.backButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.backIcon}>←</Text>
+                </Pressable>
+                <View style={styles.brand}>
+                  <View style={styles.logo}>
+                    <Text style={styles.logoIcon}>🔧</Text>
+                  </View>
+                  <Text style={styles.brandName}>FixMate</Text>
                 </View>
-                <Text style={styles.brandName}>FixMate</Text>
               </View>
               <Pressable
                 accessibilityLabel="Notifications"
@@ -535,7 +536,7 @@ export default function App() {
                 accessibilityLabel="Search repairs"
                 onChangeText={setSearchText}
                 placeholder="What needs to be repaired?"
-                placeholderTextColor={colors.secondaryText}
+                placeholderTextColor={themeColors.secondaryText}
                 returnKeyType="search"
                 style={styles.searchInput}
                 value={searchText}
@@ -578,44 +579,6 @@ export default function App() {
               <Text style={styles.myRequestsShortcutArrow}>→</Text>
             </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCurrentScreen('technicianDashboard')}
-              style={({ pressed }) => [
-                styles.technicianDashboardShortcut,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={styles.technicianDashboardShortcutCopy}>
-                <Text style={styles.technicianDashboardShortcutTitle}>
-                  Technician demo dashboard
-                </Text>
-                <Text style={styles.technicianDashboardShortcutDescription}>
-                  Explore the separate technician experience
-                </Text>
-              </View>
-              <Text style={styles.technicianDashboardShortcutArrow}>→</Text>
-            </Pressable>
-
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => setCurrentScreen('adminDashboard')}
-              style={({ pressed }) => [
-                styles.technicianDashboardShortcut,
-                pressed && styles.pressed,
-              ]}
-            >
-              <View style={styles.technicianDashboardShortcutCopy}>
-                <Text style={styles.technicianDashboardShortcutTitle}>
-                  Admin demo dashboard
-                </Text>
-                <Text style={styles.technicianDashboardShortcutDescription}>
-                  Explore separate platform management tools
-                </Text>
-              </View>
-              <Text style={styles.technicianDashboardShortcutArrow}>→</Text>
-            </Pressable>
-
             <View style={styles.section}>
               <View style={styles.sectionHeading}>
                 <Text style={styles.sectionTitle}>Repair categories</Text>
@@ -628,19 +591,16 @@ export default function App() {
                 </Pressable>
               </View>
               <View style={styles.categoryGrid}>
-                {categories.map((category) => {
-                  const isSelected = selectedCategory === category.name;
+                {repairCategories.map((category) => {
+                  const isSelected = selectedCategory === category.title;
                   return (
                     <Pressable
                       accessibilityRole="button"
                       accessibilityState={{ selected: isSelected }}
-                      key={category.name}
+                      key={category.title}
                       onPress={() => {
-                        setSelectedCategory(category.name);
-                        openCategories(
-                          homeCategoryToBrowseCategory[category.name] ??
-                            category.name,
-                        );
+                        setSelectedCategory(category.title);
+                        openCategories(category.title);
                       }}
                       style={({ pressed }) => [
                         styles.categoryCard,
@@ -655,7 +615,7 @@ export default function App() {
                           isSelected && styles.categoryNameSelected,
                         ]}
                       >
-                        {category.name}
+                        {category.title}
                       </Text>
                     </Pressable>
                   );
@@ -803,7 +763,7 @@ const colors = {
   paleBlue: '#DBEAFE',
 };
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.white,
@@ -828,6 +788,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 22,
+  },
+  headerLeft: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  backButton: {
+    alignItems: 'center',
+    backgroundColor: colors.softGrey,
+    borderColor: colors.border,
+    borderRadius: 12,
+    borderWidth: 1,
+    height: 42,
+    justifyContent: 'center',
+    marginRight: 10,
+    width: 42,
+  },
+  backIcon: {
+    color: colors.navy,
+    fontSize: 24,
+    fontWeight: '700',
   },
   brand: {
     alignItems: 'center',
@@ -975,38 +955,6 @@ const styles = StyleSheet.create({
     color: colors.primary,
     fontSize: 18,
     marginLeft: 7,
-  },
-  technicianDashboardShortcut: {
-    alignItems: 'center',
-    alignSelf: 'stretch',
-    backgroundColor: colors.softGrey,
-    borderColor: colors.border,
-    borderRadius: 13,
-    borderWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 7,
-    minHeight: 55,
-    paddingHorizontal: 13,
-  },
-  technicianDashboardShortcutCopy: {
-    flex: 1,
-  },
-  technicianDashboardShortcutTitle: {
-    color: colors.navy,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  technicianDashboardShortcutDescription: {
-    color: colors.secondaryText,
-    fontSize: 10,
-    marginTop: 3,
-  },
-  technicianDashboardShortcutArrow: {
-    color: colors.primary,
-    fontSize: 19,
-    fontWeight: '700',
-    marginLeft: 10,
   },
   section: {
     marginTop: 28,

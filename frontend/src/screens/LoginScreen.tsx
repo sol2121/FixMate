@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useState } from 'react';
 import {
   Pressable,
@@ -8,22 +9,26 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { AccountRole } from '../types/accountRole';
 
 type Language = 'en' | 'am';
 
 type LoginScreenProps = {
+  role: AccountRole;
   onLogin: () => void;
-  onRegister: () => void;
+  onRegister?: () => void;
   onBack: () => void;
   onExplore: () => void;
 };
 
 export default function LoginScreen({
+  role,
   onLogin,
   onRegister,
   onBack,
   onExplore,
 }: LoginScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [language, setLanguage] = useState<Language>('en');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -32,6 +37,7 @@ export default function LoginScreen({
   const [error, setError] = useState('');
 
   const isAmharic = language === 'am';
+  const roleTitle = role[0].toUpperCase() + role.slice(1);
 
   const handleLogin = () => {
     if (!identifier.trim() || !password.trim()) {
@@ -137,17 +143,15 @@ export default function LoginScreen({
 
         <View style={styles.introduction}>
           <Text style={styles.eyebrow}>
-            {isAmharic
-              ? 'የነዋሪዎች እና ቴክኒሻኖች መግቢያ'
-              : 'RESIDENT & TECHNICIAN PORTAL'}
+            {isAmharic ? 'የመለያ መግቢያ' : `${roleTitle.toUpperCase()} LOGIN`}
           </Text>
           <Text style={styles.title}>
-            {isAmharic ? 'እንኳን ደህና መጡ' : 'Welcome Back'}
+            {isAmharic ? 'እንኳን ደህና መጡ' : `${roleTitle} Login`}
           </Text>
           <Text style={styles.subtitle}>
             {isAmharic
-              ? 'የቤት ጥገና አገልግሎቶችን ለመጠቀም ይግቡ።'
-              : 'Sign in to continue with your home repair services.'}
+              ? 'ይህ የፊት ገጽ ማሳያ ብቻ ነው።'
+              : `This frontend demo previews the ${roleTitle.toLowerCase()} dashboard; it does not authenticate your identity or permissions.`}
           </Text>
         </View>
 
@@ -254,42 +258,61 @@ export default function LoginScreen({
           </Pressable>
         </View>
 
-        <View style={styles.registerCard}>
-          <View style={styles.registerCopy}>
-            <Text style={styles.registerTitle}>
-              {isAmharic ? 'አዲስ ወደ Fix-Mate?' : 'New to Fix-Mate?'}
+        {role !== 'customer' && (
+          <View style={styles.roleNotice}>
+            <Text style={styles.roleNoticeTitle}>
+              {role === 'technician'
+                ? 'Technician verification is not performed here'
+                : 'Admin authorization is not performed here'}
             </Text>
-            <Text style={styles.registerDescription}>
-              {isAmharic
-                ? 'አዲስ መለያ ይፍጠሩ።'
-                : 'Create your account today.'}
+            <Text style={styles.roleNoticeText}>
+              {role === 'technician'
+                ? 'Technician verification must be controlled by the backend in the real system.'
+                : 'Admin access and permissions must be verified by the backend in the real system.'}
             </Text>
           </View>
+        )}
+
+        {role === 'customer' && onRegister && (
+          <View style={styles.registerCard}>
+            <View style={styles.registerCopy}>
+              <Text style={styles.registerTitle}>
+                {isAmharic ? 'አዲስ ወደ Fix-Mate?' : 'New to Fix-Mate?'}
+              </Text>
+              <Text style={styles.registerDescription}>
+                {isAmharic
+                  ? 'አዲስ መለያ ይፍጠሩ።'
+                  : 'Create a customer account.'}
+              </Text>
+            </View>
+            <Pressable
+              accessibilityRole="button"
+              onPress={onRegister}
+              style={({ pressed }) => [
+                styles.registerButton,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text style={styles.registerButtonText}>
+                {isAmharic ? 'መለያ ፍጠር' : 'Register'}
+              </Text>
+            </Pressable>
+          </View>
+        )}
+
+        {role === 'customer' && (
           <Pressable
             accessibilityRole="button"
-            onPress={onRegister}
-            style={({ pressed }) => [
-              styles.registerButton,
-              pressed && styles.pressed,
-            ]}
+            onPress={onExplore}
+            style={styles.guestLink}
           >
-            <Text style={styles.registerButtonText}>
-              {isAmharic ? 'መለያ ፍጠር' : 'Register'}
+            <Text style={styles.guestLinkText}>
+              {isAmharic
+                ? 'የጥገና መመሪያዎችን እንደ እንግዳ ይመልከቱ'
+                : 'Explore repair guides as guest →'}
             </Text>
           </Pressable>
-        </View>
-
-        <Pressable
-          accessibilityRole="button"
-          onPress={onExplore}
-          style={styles.guestLink}
-        >
-          <Text style={styles.guestLinkText}>
-            {isAmharic
-              ? 'የጥገና መመሪያዎችን እንደ እንግዳ ይመልከቱ'
-              : 'Explore repair guides as guest →'}
-          </Text>
-        </Pressable>
+        )}
 
         <Text style={styles.footer}>
           Fix-Mate • Serving Dilla Community
@@ -316,9 +339,10 @@ const colors = {
   placeholder: '#94A3B8',
   red50: '#FEF2F2',
   red600: '#DC2626',
+  blue50: '#EFF6FF',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
@@ -421,6 +445,23 @@ const styles = StyleSheet.create({
     color: colors.slate600,
     fontSize: 14,
     lineHeight: 20,
+    marginTop: 4,
+  },
+  roleNotice: {
+    backgroundColor: colors.blue50,
+    borderRadius: 12,
+    marginBottom: 16,
+    padding: 14,
+  },
+  roleNoticeTitle: {
+    color: colors.navy,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  roleNoticeText: {
+    color: colors.slate600,
+    fontSize: 12,
+    lineHeight: 18,
     marginTop: 4,
   },
   formCard: {

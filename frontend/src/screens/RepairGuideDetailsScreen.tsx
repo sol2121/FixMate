@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import type { ReactNode } from 'react';
 import {
   Pressable,
@@ -21,6 +22,7 @@ function GuideSection({
   title: string;
   children: ReactNode;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -30,6 +32,7 @@ function GuideSection({
 }
 
 function BulletList({ items }: { items: string[] }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.bulletList}>
       {items.map((item) => (
@@ -46,6 +49,7 @@ export default function RepairGuideDetailsScreen({
   guideId,
   onBack,
 }: RepairGuideDetailsScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const guide = repairGuides.find((item) => item.id === guideId);
 
   return (
@@ -171,7 +175,7 @@ const colors = {
   warningText: '#9A3412',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

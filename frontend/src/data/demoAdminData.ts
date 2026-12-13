@@ -3,7 +3,9 @@ export type DemoCustomerStatus = 'Active' | 'Inactive';
 export type DemoCustomer = {
   id: string;
   fullName: string;
+  username?: string;
   email: string;
+  phone?: string;
   location: string;
   status: DemoCustomerStatus;
 };

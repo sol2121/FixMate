@@ -1,3 +1,4 @@
+import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
@@ -54,6 +55,7 @@ function ProfileSection({
   title: string;
   children: ReactNode;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -69,6 +71,7 @@ function InformationRow({
   label: string;
   value: string;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.informationRow}>
       <Text style={styles.informationLabel}>{label}</Text>
@@ -88,6 +91,7 @@ function ShortcutRow({
   description: string;
   onPress: () => void;
 }) {
+  const styles = useThemedStyles(baseStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -115,6 +119,7 @@ export default function UserProfileScreen({
   onOpenNotifications,
   onSignOut,
 }: UserProfileScreenProps) {
+  const styles = useThemedStyles(baseStyles);
   const [profile, setProfile] = useState(initialDemoProfile);
   const [draft, setDraft] = useState(initialDemoProfile);
   const [isEditing, setIsEditing] = useState(false);
@@ -205,7 +210,7 @@ export default function UserProfileScreen({
 
   const confirmSignOut = () => {
     const message =
-      'No real account session exists. Return to the demo Login screen?';
+      'No real account session exists. Return to the Welcome screen?';
 
     if (Platform.OS === 'web') {
       if (window.confirm(`Sign Out\n\n${message}`)) {
@@ -467,7 +472,7 @@ const colors = {
   greenText: '#08785F',
 } as const;
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
