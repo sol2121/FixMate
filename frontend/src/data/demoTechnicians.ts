@@ -4,10 +4,17 @@ export type DemoTechnicianReview = {
   comment: string;
 };
 
+export type DemoTechnicianApprovalStatus =
+  | 'Pending'
+  | 'Approved'
+  | 'Rejected';
+
 export type DemoTechnician = {
   id: string;
   fullName: string;
   specialty: string;
+  specialties: string[];
+  approvalStatus: DemoTechnicianApprovalStatus;
   rating: number;
   reviewCount: number;
   completedJobs: number;
@@ -21,12 +28,47 @@ export type DemoTechnician = {
   reviews: DemoTechnicianReview[];
 };
 
+const categoriesBySpecialty: Record<string, string[]> = {
+  'Electrical Repair': ['Light Switch', 'Electrical'],
+  Plumbing: ['Basic Water and Plumbing', 'Plumbing'],
+  'Appliance Repair': ['Electric Stove', 'Home Appliances'],
+  'Electronics Repair': ['Power Adapter', 'Electronics'],
+  'Computer & IT': ['Computer & IT'],
+  'Furniture Repair': ['Furniture'],
+};
+
+export function getDemoTechnicianForCategory(
+  category: string,
+  technicians: readonly DemoTechnician[] = demoTechnicians,
+) {
+  const needle = category.toLocaleLowerCase();
+  return technicians.find((technician) => {
+    if (categoriesBySpecialty[technician.specialty]?.includes(category)) {
+      return true;
+    }
+    return [technician.specialty, ...technician.specialties, ...technician.skills]
+      .join(' ')
+      .toLocaleLowerCase()
+      .includes(needle);
+  });
+}
+
+export function getDemoCategoryForTechnician(
+  technicianId: string | null,
+  technicians: readonly DemoTechnician[] = demoTechnicians,
+) {
+  const technician = technicians.find(({ id }) => id === technicianId);
+  return technician ? categoriesBySpecialty[technician.specialty]?.[0] : undefined;
+}
+
 // Fictional sample profiles for the frontend demo; none represent real or verified people.
 export const demoTechnicians: DemoTechnician[] = [
   {
     id: 'demo-abel',
     fullName: 'Abel Tadesse',
     specialty: 'Electrical Repair',
+    specialties: ['Household lighting', 'Light switches', 'Safe electrical checks'],
+    approvalStatus: 'Approved',
     rating: 4.9,
     reviewCount: 38,
     completedJobs: 128,
@@ -55,6 +97,8 @@ export const demoTechnicians: DemoTechnician[] = [
     id: 'demo-sara',
     fullName: 'Sara Bekele',
     specialty: 'Plumbing',
+    specialties: ['Household plumbing', 'Tap leaks', 'Water flow checks'],
+    approvalStatus: 'Approved',
     rating: 4.8,
     reviewCount: 31,
     completedJobs: 96,
@@ -83,6 +127,8 @@ export const demoTechnicians: DemoTechnician[] = [
     id: 'demo-dawit',
     fullName: 'Dawit Girma',
     specialty: 'Appliance Repair',
+    specialties: ['Electric cookers', 'Household appliances'],
+    approvalStatus: 'Pending',
     rating: 4.7,
     reviewCount: 27,
     completedJobs: 84,
@@ -111,6 +157,8 @@ export const demoTechnicians: DemoTechnician[] = [
     id: 'demo-hana',
     fullName: 'Hana Alemu',
     specialty: 'Electronics Repair',
+    specialties: ['Power adapters', 'Consumer electronics'],
+    approvalStatus: 'Pending',
     rating: 4.9,
     reviewCount: 24,
     completedJobs: 73,
@@ -139,6 +187,8 @@ export const demoTechnicians: DemoTechnician[] = [
     id: 'demo-mekdes',
     fullName: 'Mekdes Worku',
     specialty: 'Computer & IT',
+    specialties: ['Computer setup', 'Everyday IT support'],
+    approvalStatus: 'Pending',
     rating: 4.6,
     reviewCount: 19,
     completedJobs: 61,
@@ -167,6 +217,8 @@ export const demoTechnicians: DemoTechnician[] = [
     id: 'demo-natnael',
     fullName: 'Natnael Tesfaye',
     specialty: 'Furniture Repair',
+    specialties: ['Furniture assembly', 'Household furniture repair'],
+    approvalStatus: 'Pending',
     rating: 4.5,
     reviewCount: 15,
     completedJobs: 48,

@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import type { ReactNode } from 'react';
 import {
   Alert,
@@ -10,10 +9,13 @@ import {
   Text,
   View,
 } from 'react-native';
-import { demoTechnicians } from '../data/demoTechnicians';
+import type { DemoCustomerRating } from '../data/demoRatings';
+import type { DemoTechnician } from '../data/demoTechnicians';
 
 type TechnicianProfileScreenProps = {
+  technicians: DemoTechnician[];
   technicianId: string | null;
+  customerRatings: DemoCustomerRating[];
   onBack: () => void;
   onRequestService: () => void;
 };
@@ -25,7 +27,6 @@ function ProfileSection({
   title: string;
   children: ReactNode;
 }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.section}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -35,12 +36,20 @@ function ProfileSection({
 }
 
 export default function TechnicianProfileScreen({
+  technicians,
   technicianId,
+  customerRatings,
   onBack,
   onRequestService,
 }: TechnicianProfileScreenProps) {
-  const styles = useThemedStyles(baseStyles);
-  const technician = demoTechnicians.find(({ id }) => id === technicianId);
+  const technician = technicians.find(
+    ({ id, approvalStatus }) =>
+      id === technicianId && approvalStatus === 'Approved',
+  );
+  const sessionRatings = customerRatings.filter(
+    ({ technicianId: ratingTechnicianId }) =>
+      ratingTechnicianId === technician?.id,
+  );
 
   const showContactDemoMessage = () => {
     const message =
@@ -230,6 +239,36 @@ export default function TechnicianProfileScreen({
                 </View>
               </ProfileSection>
 
+              {sessionRatings.length > 0 && (
+                <ProfileSection title="Ratings submitted this session">
+                  <Text style={styles.sectionSubtitle}>
+                    Customer demo ratings linked to completed service requests.
+                  </Text>
+                  <View style={styles.reviewList}>
+                    {sessionRatings.map((rating) => (
+                      <View key={rating.id} style={styles.reviewCard}>
+                        <View style={styles.reviewHeader}>
+                          <Text style={styles.reviewerName}>
+                            Customer · session demo
+                          </Text>
+                          <Text style={styles.reviewRating}>
+                            ★ {rating.rating} / 5
+                          </Text>
+                        </View>
+                        <Text style={styles.reviewComment}>
+                          Service request {rating.requestId}
+                        </Text>
+                        {rating.feedback !== '' && (
+                          <Text style={styles.reviewComment}>
+                            {rating.feedback}
+                          </Text>
+                        )}
+                      </View>
+                    ))}
+                  </View>
+                </ProfileSection>
+              )}
+
               <View style={styles.actions}>
                 <Pressable
                   accessibilityRole="button"
@@ -284,7 +323,7 @@ const colors = {
   mutedBackground: '#F1F5F9',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

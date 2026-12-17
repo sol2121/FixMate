@@ -1,123 +1,66 @@
-import { useMemo, useRef, useState, type ComponentRef } from 'react';
+import { useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
-  useWindowDimensions,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import HeroCarousel, {
-  type HeroCarouselSlide,
-} from '../components/HeroCarousel';
-import { useTheme, useThemedStyles } from '../theme/ThemeContext';
-import type { DemoAuthResult } from '../auth/demoAuth';
+import { roleConfig, type WorkspaceRole } from '../theme/tokens';
 
 type WelcomeScreenProps = {
-  onLogin: (identifier: string, password: string) => DemoAuthResult;
+  onLogin: () => void;
   onRegister: () => void;
+  onExploreRole?: (role: WorkspaceRole) => void;
 };
-
-const heroBadge = require('../../assets/icon.png');
 
 export default function WelcomeScreen({
   onLogin,
   onRegister,
+  onExploreRole,
 }: WelcomeScreenProps) {
-  const { mode, colors: themeColors, toggleTheme } = useTheme();
-  const styles = useThemedStyles(baseStyles);
-  const { width: windowWidth } = useWindowDimensions();
-  const isCompact = windowWidth < 380;
-  const isDark = mode === 'dark';
   const [language, setLanguage] = useState<'en' | 'am'>('en');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const passwordInput = useRef<ComponentRef<typeof TextInput>>(null);
+  const { width } = useWindowDimensions();
   const isAmharic = language === 'am';
-
-  const slides = useMemo<HeroCarouselSlide[]>(
-    () => [
-      {
-        id: 'care',
-        emoji: '🏠',
-        support: '🔨  🔧  🪛',
-        caption: isAmharic
-          ? 'ቤትዎ ተገቢው እንክብካቤ ይገባዋል።'
-          : 'Your home deserves the right care.',
-      },
-      {
-        id: 'technician',
-        emoji: '👷',
-        support: '🧰  🛠️',
-        caption: isAmharic
-          ? 'ከአካባቢዎ ታማኝ ቴክኒሻን ጋር ይገናኙ።'
-          : 'Connect with trusted local technicians.',
-      },
-      {
-        id: 'guidance',
-        emoji: '📋',
-        support: '📐  🪚',
-        caption: isAmharic
-          ? 'ለዕለት ተዕለት ጥገናዎች ደረጃ በደረጃ መመሪያ።'
-          : 'Step-by-step guidance for everyday repairs.',
-      },
-    ],
-    [isAmharic],
-  );
-
-  const handleLogin = () => {
-    if (!identifier.trim() || !password) {
-      setError('Enter your username/email and password.');
-      return;
-    }
-
-    const result = onLogin(identifier, password);
-    if (!result.success) {
-      setError(result.message);
-    }
-  };
+  const isDesktop = width >= 1100;
+  const isTablet = width >= 760 && !isDesktop;
+  const isTwoColumn = width >= 760;
 
   return (
-    <SafeAreaView
-      style={[
-        styles.safeArea,
-        {
-          backgroundColor:
-            isDark ? themeColors.background : colors.page,
-        },
-      ]}
-    >
+    <SafeAreaView style={styles.safeArea}>
       <ScrollView
         style={styles.screen}
         contentContainerStyle={[
           styles.container,
-          isCompact && styles.containerCompact,
+          {
+            paddingHorizontal: isDesktop ? 64 : isTablet ? 40 : 24,
+            paddingVertical: isDesktop ? 32 : 24,
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.header}>
-          <View style={styles.brandRow}>
-            <View style={styles.logo}>
-              <Text style={styles.logoIcon}>🔧</Text>
+        <View style={styles.page}>
+          <View style={styles.header}>
+            <View style={styles.brandGroup}>
+              <View style={styles.logo}>
+                <Text style={styles.logoIcon}>🔧</Text>
+              </View>
+              <View>
+                <Text style={styles.brand}>Fix-Mate</Text>
+                <Text style={styles.location}>
+                  {isAmharic ? 'ዲላ፣ ኢትዮጵያ' : 'Dilla, Ethiopia'}
+                </Text>
+              </View>
             </View>
-            <View style={styles.brandCopy}>
-              <Text style={styles.brand}>Fix-Mate</Text>
-              <Text style={styles.brandLocation}>
-                {isAmharic ? 'ዲላ፣ ኢትዮጵያ' : 'Dilla, Ethiopia'}
-              </Text>
-            </View>
-          </View>
 
-          <View style={styles.headerActions}>
             <View style={styles.languageSelector}>
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Switch to English"
                 accessibilityState={{ selected: language === 'en' }}
-                hitSlop={6}
+                hitSlop={8}
                 onPress={() => setLanguage('en')}
                 style={[
                   styles.languageButton,
@@ -139,7 +82,7 @@ export default function WelcomeScreen({
                 accessibilityRole="button"
                 accessibilityLabel="Switch to Amharic"
                 accessibilityState={{ selected: language === 'am' }}
-                hitSlop={6}
+                hitSlop={8}
                 onPress={() => setLanguage('am')}
                 style={[
                   styles.languageButton,
@@ -158,133 +101,186 @@ export default function WelcomeScreen({
                 </Text>
               </Pressable>
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                mode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
-              }
-              hitSlop={6}
-              onPress={toggleTheme}
-              style={({ pressed }) => [
-                styles.themeToggle,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.themeToggleText}>
-                {mode === 'dark' ? '☀' : '☾'}
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={[styles.content, isCompact && styles.contentCompact]}>
-          <Text style={styles.tag}>
-            {isAmharic ? 'የቤት ጥገና በቀላሉ' : 'HOME REPAIR MADE SIMPLE'}
-          </Text>
-          <Text style={[styles.title, isCompact && styles.titleCompact]}>
-            {isAmharic
-              ? 'ቤትዎን በብልሃት\nያስተካክሉ።'
-              : 'Fix Your Home,\nthe Smarter Way.'}
-          </Text>
-          <Text style={styles.description}>
-            {isAmharic
-              ? 'ተግባራዊ የጥገና መመሪያ ያግኙ ወይም ከአካባቢዎ ታማኝ ቴክኒሻን ጋር ይገናኙ።'
-              : 'Get practical repair guidance or connect with a local technician you can trust.'}
-          </Text>
-
-          <HeroCarousel
-            slides={slides}
-            badge={heroBadge}
-          />
-
-          <Text style={styles.demoNotice}>
-            {isAmharic
-              ? 'የማሳያ መለያዎች ብቻ። ይህ መግቢያ እውነተኛ ደህንነት አይሰጥም።'
-              : 'Frontend demo only. Sign-in here does not provide real authentication or security.'}
-          </Text>
-
-          <View style={styles.authForm}>
-            <Text style={styles.inputLabel}>
-              {isAmharic ? 'የተጠቃሚ ስም ወይም ኢሜይል' : 'Username or Email'}
-            </Text>
-            <TextInput
-              accessibilityLabel="Username or Email"
-              autoCapitalize="none"
-              autoCorrect={false}
-              onChangeText={(value) => {
-                setIdentifier(value);
-                setError('');
-              }}
-              onSubmitEditing={() => passwordInput.current?.focus()}
-              placeholder="Enter username or email"
-              placeholderTextColor={colors.placeholder}
-              returnKeyType="next"
-              style={styles.authInput}
-              value={identifier}
-            />
-            <Text style={[styles.inputLabel, styles.inputLabelSpaced]}>
-              {isAmharic ? 'የይለፍ ቃል' : 'Password'}
-            </Text>
-            <TextInput
-              accessibilityLabel="Password"
-              ref={passwordInput}
-              autoCapitalize="none"
-              onChangeText={(value) => {
-                setPassword(value);
-                setError('');
-              }}
-              onSubmitEditing={handleLogin}
-              placeholder="Enter password"
-              placeholderTextColor={colors.placeholder}
-              returnKeyType="done"
-              secureTextEntry
-              style={styles.authInput}
-              value={password}
-            />
-            {error !== '' && (
-              <Text accessibilityLiveRegion="polite" style={styles.authError}>
-                {error}
-              </Text>
-            )}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={isAmharic ? 'ግባ' : 'Login'}
-              onPress={handleLogin}
-              style={({ pressed }) => [
-                styles.loginButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.loginText}>
-                {isAmharic ? 'ግባ' : 'Login'}
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={
-                isAmharic ? 'ይመዝገቡ / መለያ ይፍጠሩ' : 'Register / Create Account'
-              }
-              onPress={onRegister}
-              style={({ pressed }) => [
-                styles.registerButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.registerText}>
-                {isAmharic ? 'ይመዝገቡ / መለያ ይፍጠሩ' : 'Register / Create Account'}
-              </Text>
-            </Pressable>
           </View>
 
-          <View style={styles.footerDivider} />
-          <Text style={styles.footer}>
-            {isAmharic
-              ? 'ቤትዎ። መፍትሄዎ። Fix-Mate.'
-              : 'Your Home. Your Solution. Fix-Mate.'}
-          </Text>
-          <Text style={styles.location}>
-            {isAmharic ? 'ዲላ፣ ኢትዮጵያ' : 'Dilla, Ethiopia'}
-          </Text>
+          <View
+            style={[
+              styles.hero,
+              isTwoColumn ? styles.heroColumns : styles.heroStack,
+            ]}
+          >
+            <View
+              style={[
+                styles.copyColumn,
+                isTwoColumn && styles.copyColumnWide,
+                isDesktop && styles.copyColumnDesktop,
+              ]}
+            >
+              <View style={styles.tagPill}>
+                <Text style={styles.tag}>
+                  {isAmharic ? 'የቤት ጥገና በቀላሉ' : 'HOME REPAIR MADE SIMPLE'}
+                </Text>
+              </View>
+              <Text
+                style={[
+                  styles.title,
+                  isDesktop
+                    ? styles.titleDesktop
+                    : isTablet
+                      ? styles.titleTablet
+                      : styles.titleMobile,
+                ]}
+              >
+                {isAmharic
+                  ? 'ቤትዎን በብልሃት\nያስተካክሉ።'
+                  : 'Fix Your Home,\nthe Smarter Way.'}
+              </Text>
+              <Text style={styles.description}>
+                {isAmharic
+                  ? 'ተግባራዊ የጥገና መመሪያ ያግኙ ወይም ከአካባቢዎ ታማኝ ቴክኒሻን ጋር ይገናኙ።'
+                  : 'Get practical repair guidance or connect with a local technician you can trust.'}
+              </Text>
+
+              <View
+                style={[
+                  styles.actions,
+                  isDesktop && styles.actionsDesktop,
+                ]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onLogin}
+                  style={({ pressed }) => [
+                    styles.loginButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.loginText}>
+                    {isAmharic ? 'ግባ' : 'Login'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onRegister}
+                  style={({ pressed }) => [
+                    styles.registerButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.registerText}>
+                    {isAmharic ? 'ይመዝገቡ' : 'Register'}
+                  </Text>
+                </Pressable>
+              </View>
+
+              {onExploreRole && (
+                <View style={styles.quickExploreBox}>
+                  <Text style={styles.quickExploreLabel}>
+                    {isAmharic
+                      ? 'በፍጥነት በሚና ይሞክሩ (Demo):'
+                      : 'Quick Demo Preview by Role'}
+                  </Text>
+                  <View style={styles.quickExploreRow}>
+                    {(['customer', 'technician', 'admin'] as WorkspaceRole[]).map(
+                      (role) => {
+                        const cfg = roleConfig[role];
+                        return (
+                          <Pressable
+                            key={role}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Preview ${cfg.label} workspace`}
+                            onPress={() => onExploreRole(role)}
+                            style={({ pressed }) => [
+                              styles.quickRoleChip,
+                              {
+                                backgroundColor: cfg.softBg,
+                                borderColor: cfg.border,
+                              },
+                              pressed && styles.pressed,
+                            ]}
+                          >
+                            <Text style={styles.quickRoleIcon}>{cfg.icon}</Text>
+                            <Text
+                              style={[
+                                styles.quickRoleText,
+                                { color: cfg.accent },
+                              ]}
+                            >
+                              {cfg.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      },
+                    )}
+                  </View>
+                </View>
+              )}
+
+              <Text style={styles.footer}>
+                {isAmharic
+                  ? 'ቤትዎ። መፍትሄዎ። Fix-Mate.'
+                  : 'Your Home. Your Solution. Fix-Mate.'}
+              </Text>
+            </View>
+
+            <View
+              style={[
+                styles.illustrationColumn,
+                isTwoColumn && styles.illustrationColumnWide,
+                !isTwoColumn && styles.illustrationColumnStacked,
+              ]}
+            >
+              <View
+                style={[
+                  styles.illustration,
+                  isDesktop
+                    ? styles.illustrationDesktop
+                    : isTablet
+                      ? styles.illustrationTablet
+                      : styles.illustrationMobile,
+                ]}
+              >
+                <View style={styles.artHaloOuter} />
+                <View style={styles.artHaloInner} />
+                <View style={styles.lightBadge}>
+                  <Text style={styles.floatingIcon}>💡</Text>
+                </View>
+                <View style={styles.toolboxBadge}>
+                  <Text style={styles.floatingIcon}>🧰</Text>
+                </View>
+                <View style={styles.homeCard}>
+                  <Text
+                    style={[
+                      styles.house,
+                      isDesktop
+                        ? styles.houseDesktop
+                        : isTablet
+                          ? styles.houseTablet
+                          : styles.houseMobile,
+                    ]}
+                  >
+                    🏠
+                  </Text>
+                  <View style={styles.tools}>
+                    <Text style={styles.toolIcon}>🔨</Text>
+                    <Text style={styles.toolIcon}>🔧</Text>
+                    <Text style={styles.toolIcon}>🪛</Text>
+                  </View>
+                </View>
+                <View style={styles.illustrationCaption}>
+                  <View style={styles.captionIcon}>
+                    <Text style={styles.captionCheck}>✓</Text>
+                  </View>
+                  <Text style={styles.illustrationText}>
+                    {isAmharic
+                      ? 'ቤትዎ ተገቢው እንክብካቤ ይገባዋል።'
+                      : 'Your home deserves the right care.'}
+                  </Text>
+                </View>
+              </View>
+            </View>
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -292,20 +288,22 @@ export default function WelcomeScreen({
 }
 
 const colors = {
-  page: '#173B57',
-  navy: '#173B57',
+  background: '#FAF8FF',
+  primary: '#00253E',
+  primaryContainer: '#173B57',
+  secondary: '#006B58',
   white: '#FFFFFF',
-  lightText: '#E2EDF5',
-  brightTeal: '#79D6C8',
-  borderStrong: '#CBD5E1',
-  placeholder: '#94A3B8',
-  errorBg: '#FEF2F2',
-  errorText: '#DC2626',
+  paleGreen: '#E8F4F0',
+  softGreen: '#D8F5EB',
+  lavender: '#EAEFFF',
+  slate200: '#E2E8F0',
+  slate500: '#64748B',
+  slate600: '#475569',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
-    backgroundColor: colors.page,
+    backgroundColor: colors.background,
     flex: 1,
   },
   screen: {
@@ -313,241 +311,368 @@ const baseStyles = StyleSheet.create({
     width: '100%',
   },
   container: {
+    alignItems: 'center',
+    flexGrow: 1,
+    width: '100%',
+  },
+  page: {
     alignSelf: 'center',
     flexGrow: 1,
     justifyContent: 'center',
-    maxWidth: 660,
-    paddingHorizontal: 20,
-    paddingVertical: 18,
+    maxWidth: 1400,
     width: '100%',
-  },
-  containerCompact: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
   },
   header: {
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginBottom: 18,
-    paddingHorizontal: 2,
+    marginBottom: 28,
+    minHeight: 54,
+    width: '100%',
   },
-  brandRow: {
+  brandGroup: {
     alignItems: 'center',
     flexDirection: 'row',
-    flexShrink: 1,
   },
   logo: {
     alignItems: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 11,
-    height: 38,
+    backgroundColor: colors.primaryContainer,
+    borderRadius: 14,
+    height: 46,
     justifyContent: 'center',
-    width: 38,
+    width: 46,
   },
   logoIcon: {
-    fontSize: 19,
-  },
-  brandCopy: {
-    marginLeft: 9,
+    fontSize: 23,
   },
   brand: {
-    color: colors.white,
-    fontSize: 18,
+    color: colors.primary,
+    fontSize: 21,
     fontWeight: '800',
     letterSpacing: -0.3,
+    marginLeft: 12,
   },
-  brandLocation: {
-    color: colors.lightText,
-    fontSize: 11,
-    marginTop: 1,
-  },
-  headerActions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    marginLeft: 8,
+  location: {
+    color: colors.slate500,
+    fontSize: 12,
+    marginLeft: 12,
+    marginTop: 2,
   },
   languageSelector: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderColor: 'rgba(255,255,255,0.35)',
+    backgroundColor: colors.white,
+    borderColor: colors.slate200,
     borderRadius: 999,
     borderWidth: 1,
     flexDirection: 'row',
-    padding: 3,
+    padding: 4,
   },
   languageButton: {
+    alignItems: 'center',
     borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 48,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
   languageButtonSelected: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.primaryContainer,
   },
   language: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.3,
+    fontSize: 13,
   },
   languageSelected: {
-    color: colors.navy,
+    color: colors.white,
+    fontWeight: '700',
   },
   languageUnselected: {
-    color: colors.white,
+    color: colors.slate600,
+    fontWeight: '600',
   },
-  themeToggle: {
+  hero: {
     alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.12)',
-    borderColor: 'rgba(255,255,255,0.35)',
-    borderRadius: 18,
-    borderWidth: 1,
-    height: 34,
-    justifyContent: 'center',
-    marginLeft: 8,
-    width: 34,
+    width: '100%',
   },
-  themeToggleText: {
-    color: colors.white,
-    fontSize: 17,
-    fontWeight: '700',
+  heroColumns: {
+    flexDirection: 'row',
+    gap: 40,
   },
-  content: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
-    padding: 8,
+  heroStack: {
+    flexDirection: 'column',
   },
-  contentCompact: {
-    padding: 2,
+  copyColumn: {
+    alignItems: 'flex-start',
+    width: '100%',
+  },
+  copyColumnWide: {
+    flex: 1,
+    paddingRight: 8,
+  },
+  copyColumnDesktop: {
+    paddingRight: 24,
+  },
+  tagPill: {
+    backgroundColor: colors.paleGreen,
+    borderRadius: 999,
+    marginBottom: 22,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
   },
   tag: {
-    color: colors.brightTeal,
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 2,
-    marginBottom: 14,
-    textAlign: 'center',
+    color: colors.secondary,
+    fontSize: 11,
+    fontWeight: '800',
+    letterSpacing: 1.5,
   },
   title: {
-    color: colors.white,
-    fontSize: 30,
+    color: colors.primary,
     fontWeight: '800',
-    letterSpacing: -0.6,
-    lineHeight: 38,
-    textAlign: 'center',
+    letterSpacing: -1,
   },
-  titleCompact: {
-    fontSize: 26,
-    lineHeight: 33,
+  titleDesktop: {
+    fontSize: 56,
+    lineHeight: 66,
+  },
+  titleTablet: {
+    fontSize: 40,
+    lineHeight: 48,
+  },
+  titleMobile: {
+    fontSize: 40,
+    lineHeight: 48,
   },
   description: {
-    color: colors.lightText,
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 20,
-    marginTop: 10,
-    maxWidth: 360,
-    textAlign: 'center',
+    color: colors.slate600,
+    fontSize: 16,
+    lineHeight: 26,
+    marginTop: 18,
+    maxWidth: 520,
   },
-  demoNotice: {
-    color: colors.lightText,
-    fontSize: 11,
-    lineHeight: 16,
-    marginBottom: 14,
-    maxWidth: 360,
-    textAlign: 'center',
-  },
-  authForm: {
-    alignSelf: 'center',
-    maxWidth: 300,
+  actions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 28,
     width: '100%',
   },
-  inputLabel: {
-    color: colors.lightText,
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  inputLabelSpaced: {
-    marginTop: 12,
-  },
-  authInput: {
-    backgroundColor: colors.white,
-    borderColor: colors.borderStrong,
-    borderRadius: 10,
-    borderWidth: 1,
-    color: colors.navy,
-    fontSize: 14,
-    minHeight: 44,
-    paddingHorizontal: 13,
-    paddingVertical: 10,
-    textAlign: 'left',
-    width: '100%',
-  },
-  authError: {
-    color: colors.errorText,
-    backgroundColor: colors.errorBg,
-    borderRadius: 8,
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 4,
-    marginTop: 10,
-    padding: 10,
-    textAlign: 'center',
+  actionsDesktop: {
+    maxWidth: 390,
   },
   loginButton: {
     alignItems: 'center',
-    backgroundColor: colors.white,
-    borderRadius: 10,
+    backgroundColor: colors.primary,
+    borderRadius: 14,
+    flex: 1,
     justifyContent: 'center',
-    marginTop: 12,
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    width: '100%',
+    minHeight: 54,
+    paddingHorizontal: 20,
   },
   loginText: {
-    color: colors.navy,
-    fontSize: 15,
+    color: colors.white,
+    fontSize: 16,
     fontWeight: '700',
   },
   registerButton: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderColor: colors.white,
-    borderRadius: 10,
-    borderWidth: 1,
+    backgroundColor: colors.secondary,
+    borderRadius: 14,
+    flex: 1,
     justifyContent: 'center',
-    marginTop: 9,
-    minHeight: 44,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    width: '100%',
+    minHeight: 54,
+    paddingHorizontal: 20,
   },
   registerText: {
     color: colors.white,
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '700',
   },
-  footerDivider: {
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    height: 1,
-    marginBottom: 14,
+  quickExploreBox: {
     marginTop: 20,
-    maxWidth: 300,
     width: '100%',
+    maxWidth: 460,
+  },
+  quickExploreLabel: {
+    color: colors.slate500,
+    fontSize: 12,
+    fontWeight: '700',
+    marginBottom: 8,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  quickExploreRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  quickRoleChip: {
+    alignItems: 'center',
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 6,
+    minHeight: 42,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+  },
+  quickRoleIcon: {
+    fontSize: 15,
+  },
+  quickRoleText: {
+    fontSize: 13,
+    fontWeight: '700',
   },
   footer: {
-    color: colors.white,
-    fontSize: 12,
+    color: colors.primaryContainer,
+    fontSize: 13,
     fontWeight: '600',
+    marginTop: 26,
+  },
+  illustrationColumn: {
+    width: '100%',
+  },
+  illustrationColumnWide: {
+    flex: 1,
+  },
+  illustrationColumnStacked: {
+    marginTop: 34,
+  },
+  illustration: {
+    alignItems: 'center',
+    backgroundColor: colors.paleGreen,
+    borderColor: '#D8E9E4',
+    borderRadius: 30,
+    borderWidth: 1,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    padding: 24,
+    position: 'relative',
+    width: '100%',
+  },
+  illustrationDesktop: {
+    minHeight: 490,
+  },
+  illustrationTablet: {
+    minHeight: 390,
+    padding: 18,
+  },
+  illustrationMobile: {
+    minHeight: 320,
+  },
+  artHaloOuter: {
+    backgroundColor: colors.softGreen,
+    borderRadius: 220,
+    height: 300,
+    position: 'absolute',
+    width: 300,
+  },
+  artHaloInner: {
+    backgroundColor: '#EFF8F5',
+    borderRadius: 160,
+    height: 210,
+    position: 'absolute',
+    width: 210,
+  },
+  homeCard: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: '#F3F7F6',
+    borderRadius: 28,
+    borderWidth: 1,
+    elevation: 5,
+    justifyContent: 'center',
+    maxWidth: 330,
+    paddingHorizontal: 30,
+    paddingVertical: 22,
+    shadowColor: colors.primary,
+    shadowOffset: { width: 0, height: 12 },
+    shadowOpacity: 0.1,
+    shadowRadius: 20,
+    width: '76%',
+  },
+  house: {
     textAlign: 'center',
   },
-  location: {
-    color: colors.lightText,
-    fontSize: 11,
-    marginTop: 5,
-    textAlign: 'center',
+  houseDesktop: {
+    fontSize: 112,
+    lineHeight: 132,
+  },
+  houseTablet: {
+    fontSize: 88,
+    lineHeight: 104,
+  },
+  houseMobile: {
+    fontSize: 84,
+    lineHeight: 100,
+  },
+  tools: {
+    alignItems: 'center',
+    backgroundColor: colors.lavender,
+    borderRadius: 999,
+    flexDirection: 'row',
+    gap: 14,
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  toolIcon: {
+    fontSize: 22,
+  },
+  lightBadge: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    elevation: 3,
+    height: 54,
+    justifyContent: 'center',
+    left: '12%',
+    position: 'absolute',
+    top: '18%',
+    width: 54,
+  },
+  toolboxBadge: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 24,
+    bottom: '25%',
+    elevation: 3,
+    height: 56,
+    justifyContent: 'center',
+    position: 'absolute',
+    right: '10%',
+    width: 56,
+  },
+  floatingIcon: {
+    fontSize: 25,
+  },
+  illustrationCaption: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: '#E8EFED',
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    marginTop: 24,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  captionIcon: {
+    alignItems: 'center',
+    backgroundColor: colors.softGreen,
+    borderRadius: 999,
+    height: 22,
+    justifyContent: 'center',
+    marginRight: 8,
+    width: 22,
+  },
+  captionCheck: {
+    color: colors.secondary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  illustrationText: {
+    color: colors.primaryContainer,
+    fontSize: 13,
+    fontWeight: '600',
   },
   pressed: {
     opacity: 0.82,

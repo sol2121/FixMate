@@ -1,23 +1,30 @@
-import { useThemedStyles } from '../theme/ThemeContext';
+import { useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { demoTechnicians } from '../data/demoTechnicians';
+import type { DemoCustomerRating } from '../data/demoRatings';
 import {
-  demoServiceRequests,
   type DemoServiceRequest,
   type DemoServiceRequestStatus,
 } from '../data/demoServiceRequests';
 
 type RequestTrackingScreenProps = {
-  requestId: string | null;
+  request: DemoServiceRequest | null;
+  rating: DemoCustomerRating | null;
   onBack: () => void;
   onOpenPayment: () => void;
+  onSubmitRating: (
+    requestId: string,
+    rating: DemoCustomerRating['rating'],
+    feedback: string,
+  ) => boolean;
 };
 
 type TimelineState = 'complete' | 'current' | 'upcoming' | 'cancelled';
@@ -30,16 +37,17 @@ type TimelineEvent = {
 };
 
 const progressStages: {
-  title: Exclude<DemoServiceRequestStatus, 'Cancelled'>;
+  title: Exclude<DemoServiceRequestStatus, 'Cancelled' | 'Rejected'>;
   description: string;
 }[] = [
-  { title: 'Pending', description: 'Demo request added to the sample list.' },
+  { title: 'Pending', description: 'Request is pending in this app session.' },
   { title: 'Accepted', description: 'Fictional technician acceptance update.' },
   { title: 'In Progress', description: 'Simulated service progress update.' },
   { title: 'Completed', description: 'Simulated completion update.' },
 ];
 
 const demoTimes = ['9:00 AM', '10:15 AM', '1:00 PM', '3:30 PM'];
+const ratingOptions: DemoCustomerRating['rating'][] = [1, 2, 3, 4, 5];
 
 function formatDate(value: string) {
   const [year, month, day] = value.split('-').map(Number);
@@ -104,7 +112,6 @@ function buildTimeline(request: DemoServiceRequest): TimelineEvent[] {
 }
 
 function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
-  const styles = useThemedStyles(baseStyles);
   const color =
     status === 'Pending'
       ? styles.pendingBadge
@@ -142,7 +149,6 @@ function TimelineItem({
   index: number;
   isLast: boolean;
 }) {
-  const styles = useThemedStyles(baseStyles);
   const markerStyle =
     event.state === 'complete'
       ? styles.markerComplete
@@ -205,7 +211,6 @@ function TimelineItem({
 }
 
 function DetailRow({ label, value }: { label: string; value: string }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.detailRow}>
       <Text style={styles.detailLabel}>{label}</Text>
@@ -215,12 +220,16 @@ function DetailRow({ label, value }: { label: string; value: string }) {
 }
 
 export default function RequestTrackingScreen({
-  requestId,
+  request,
+  rating,
   onBack,
   onOpenPayment,
+  onSubmitRating,
 }: RequestTrackingScreenProps) {
-  const styles = useThemedStyles(baseStyles);
-  const request = demoServiceRequests.find(({ id }) => id === requestId);
+  const [selectedRating, setSelectedRating] =
+    useState<DemoCustomerRating['rating'] | null>(null);
+  const [ratingFeedback, setRatingFeedback] = useState('');
+  const [ratingError, setRatingError] = useState('');
   const technician = request?.technicianId
     ? demoTechnicians.find(({ id }) => id === request.technicianId)
     : undefined;
@@ -231,6 +240,7 @@ export default function RequestTrackingScreen({
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
@@ -270,17 +280,17 @@ export default function RequestTrackingScreen({
             </View>
           ) : (
             <>
-              <Text style={styles.eyebrow}>SIMULATED TRACKING · DEMO</Text>
+              <Text style={styles.eyebrow}>SESSION TRACKING · DEMO</Text>
               <Text style={styles.pageTitle}>Request Tracking</Text>
 
               <View style={styles.disclaimer}>
                 <Text style={styles.disclaimerTitle}>
-                  Fictional tracking information
+                  Session-only demo tracking
                 </Text>
                 <Text style={styles.disclaimerText}>
-                  Status steps and timestamps are simulated examples. This
-                  screen does not update in real time and does not show GPS or
-                  a technician’s physical location.
+                  This request stays in app memory only. It is not sent to a
+                  technician. Status updates and timestamps are simulated;
+                  this screen does not show live progress or location.
                 </Text>
               </View>
 
@@ -329,10 +339,22 @@ export default function RequestTrackingScreen({
                   label="Description"
                   value={request.description}
                 />
+                {request.preferredTime && (
+                  <DetailRow
+                    label="Preferred time"
+                    value={request.preferredTime}
+                  />
+                )}
                 <DetailRow
                   label="Service area"
                   value={request.location || 'Not provided'}
                 />
+                {request.additionalNotes && (
+                  <DetailRow
+                    label="Additional notes"
+                    value={request.additionalNotes}
+                  />
+                )}
               </View>
 
               <View style={styles.detailsCard}>
@@ -349,6 +371,130 @@ export default function RequestTrackingScreen({
                   </Text>
                 )}
               </View>
+
+              {request.status === 'Completed' && request.technicianId ? (
+                <View style={styles.ratingSection}>
+                  <Text style={styles.paymentActionTitle}>
+                    Rate this completed service
+                  </Text>
+                  {rating ? (
+                    <>
+                      <Text style={styles.ratingSuccess}>
+                        Your {rating.rating}-star rating was saved for this
+                        service in this app session.
+                      </Text>
+                      {rating.feedback !== '' && (
+                        <Text style={styles.ratingFeedback}>
+                          “{rating.feedback}”
+                        </Text>
+                      )}
+                    </>
+                  ) : (
+                    <>
+                      <Text style={styles.paymentActionDescription}>
+                        Ratings are available only after the assigned
+                        technician marks the request complete. This demo
+                        rating is not sent or persisted.
+                      </Text>
+                      <View style={styles.ratingStars}>
+                        {ratingOptions.map((value) => (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Rate this service ${value} of 5 stars`}
+                            accessibilityState={{
+                              selected: selectedRating === value,
+                            }}
+                            key={value}
+                            onPress={() => {
+                              setSelectedRating(value);
+                              setRatingError('');
+                            }}
+                            style={styles.ratingStarButton}
+                          >
+                            <Text
+                              style={[
+                                styles.ratingStar,
+                                selectedRating !== null &&
+                                  value <= selectedRating &&
+                                  styles.ratingStarSelected,
+                              ]}
+                            >
+                              {selectedRating !== null &&
+                              value <= selectedRating
+                                ? '★'
+                                : '☆'}
+                            </Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                      <TextInput
+                        accessibilityLabel="Optional rating feedback"
+                        maxLength={500}
+                        multiline
+                        onChangeText={setRatingFeedback}
+                        placeholder="Optional feedback"
+                        placeholderTextColor={colors.slate400}
+                        style={styles.ratingInput}
+                        textAlignVertical="top"
+                        value={ratingFeedback}
+                      />
+                      {ratingError !== '' && (
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={styles.ratingError}
+                        >
+                          {ratingError}
+                        </Text>
+                      )}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityState={{
+                          disabled: selectedRating === null,
+                        }}
+                        disabled={selectedRating === null}
+                        onPress={() => {
+                          if (!request || selectedRating === null) {
+                            setRatingError('Choose a rating from 1 to 5 stars.');
+                            return;
+                          }
+                          const saved = onSubmitRating(
+                            request.id,
+                            selectedRating,
+                            ratingFeedback,
+                          );
+                          if (!saved) {
+                            setRatingError(
+                              'This request is not eligible or already has a rating.',
+                            );
+                          }
+                        }}
+                        style={({ pressed }) => [
+                          styles.primaryButton,
+                          selectedRating === null && styles.disabledButton,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.primaryButtonText}>
+                          Submit rating
+                        </Text>
+                      </Pressable>
+                    </>
+                  )}
+                  <Text style={styles.ratingDemoNote}>
+                    Fictional session demo · no rating is sent to a technician.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.ratingLocked}>
+                  <Text style={styles.paymentActionTitle}>
+                    Rating unavailable
+                  </Text>
+                  <Text style={styles.paymentActionDescription}>
+                    You can rate the assigned technician after the service
+                    request is marked Completed.
+                  </Text>
+                </View>
+              )}
 
               {request.status === 'Completed' && (
                 <View style={styles.paymentAction}>
@@ -409,7 +555,7 @@ const colors = {
   redText: '#B42318',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
@@ -765,6 +911,78 @@ const baseStyles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 17,
     marginTop: 4,
+  },
+  ratingSection: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 14,
+    padding: 14,
+  },
+  ratingLocked: {
+    backgroundColor: colors.slate100,
+    borderColor: colors.border,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 14,
+    padding: 14,
+  },
+  ratingStars: {
+    flexDirection: 'row',
+    marginTop: 8,
+  },
+  ratingStarButton: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
+  },
+  ratingStar: {
+    color: colors.slate400,
+    fontSize: 30,
+  },
+  ratingStarSelected: {
+    color: '#D99A16',
+  },
+  ratingInput: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderRadius: 10,
+    borderWidth: 1,
+    color: colors.navy,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 8,
+    minHeight: 82,
+    padding: 10,
+  },
+  ratingSuccess: {
+    color: colors.teal,
+    fontSize: 12,
+    fontWeight: '700',
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  ratingFeedback: {
+    color: colors.slate600,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 6,
+  },
+  ratingError: {
+    color: colors.redText,
+    fontSize: 11,
+    marginTop: 6,
+  },
+  ratingDemoNote: {
+    color: colors.slate500,
+    fontSize: 10,
+    lineHeight: 15,
+    marginTop: 8,
+  },
+  disabledButton: {
+    opacity: 0.5,
   },
   missingState: {
     alignItems: 'center',

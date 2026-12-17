@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useRef, useState } from 'react';
 import type { ComponentRef } from 'react';
 import {
@@ -27,15 +26,15 @@ type AIAssistantScreenProps = {
 };
 
 const suggestedPrompts = [
-  'My computer is running slowly',
+  'My electric stove is not heating',
+  'My light switch is not working',
+  'My power adapter is not charging',
   'There is a water leak',
-  'My appliance is not working',
 ];
 
 export default function AIAssistantScreen({
   onBack,
 }: AIAssistantScreenProps) {
-  const styles = useThemedStyles(baseStyles);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome',
@@ -291,7 +290,7 @@ const colors = {
   warningText: '#9A3412',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
@@ -350,7 +349,7 @@ const baseStyles = StyleSheet.create({
     marginTop: 2,
   },
   headerSpacer: {
-    minWidth: 76,
+    minWidth: 0,
   },
   disclaimer: {
     backgroundColor: colors.paleLavender,

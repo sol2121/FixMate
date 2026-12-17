@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -11,12 +10,13 @@ import {
 } from 'react-native';
 import { demoTechnicians } from '../data/demoTechnicians';
 import {
-  demoServiceRequests,
   type DemoServiceRequest,
   type DemoServiceRequestStatus,
 } from '../data/demoServiceRequests';
 
 type MyServiceRequestsScreenProps = {
+  requests: DemoServiceRequest[];
+  customerId: string;
   onBack: () => void;
   onSelectRequest: (requestId: string) => void;
   backLabel?: string;
@@ -31,6 +31,7 @@ const statusFilters: StatusFilter[] = [
   'In Progress',
   'Completed',
   'Cancelled',
+  'Rejected',
 ];
 
 const statusColors: Record<
@@ -42,6 +43,7 @@ const statusColors: Record<
   'In Progress': { backgroundColor: '#E8EAFE', color: '#34468A' },
   Completed: { backgroundColor: '#DCFCE7', color: '#166534' },
   Cancelled: { backgroundColor: '#F1F5F9', color: '#64748B' },
+  Rejected: { backgroundColor: '#FBEBEB', color: '#C74747' },
 };
 
 function formatRequestDate(value: string) {
@@ -62,7 +64,6 @@ function getTechnicianName(technicianId: string | null) {
 }
 
 function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
-  const styles = useThemedStyles(baseStyles);
   const statusColor = statusColors[status];
   return (
     <View
@@ -85,7 +86,6 @@ function RequestCard({
   request: DemoServiceRequest;
   onPress: () => void;
 }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <Pressable
       accessibilityRole="button"
@@ -120,23 +120,35 @@ function RequestCard({
           {formatRequestDate(request.preferredServiceDate)}
         </Text>
       </View>
-      <Text style={styles.viewDetails}>Track demo request →</Text>
+      {request.preferredTime && (
+        <View style={styles.cardMetaRow}>
+          <Text style={styles.metaLabel}>Preferred time</Text>
+          <Text style={styles.metaValue}>{request.preferredTime}</Text>
+        </View>
+      )}
+      <Text style={styles.viewDetails}>View request tracking →</Text>
     </Pressable>
   );
 }
 
 export default function MyServiceRequestsScreen({
+  requests,
+  customerId,
   onBack,
   onSelectRequest,
   backLabel = '← Home',
 }: MyServiceRequestsScreenProps) {
-  const styles = useThemedStyles(baseStyles);
   const [searchText, setSearchText] = useState('');
   const [selectedStatus, setSelectedStatus] = useState<StatusFilter>('All');
 
+  const customerRequests = useMemo(
+    () => requests.filter((request) => request.customerId === customerId),
+    [customerId, requests],
+  );
+
   const filteredRequests = useMemo(() => {
     const query = searchText.trim().toLocaleLowerCase();
-    return demoServiceRequests.filter((request) => {
+    return customerRequests.filter((request) => {
       const matchesStatus =
         selectedStatus === 'All' || request.status === selectedStatus;
       const matchesSearch =
@@ -145,7 +157,7 @@ export default function MyServiceRequestsScreen({
         request.id.toLocaleLowerCase().includes(query);
       return matchesStatus && matchesSearch;
     });
-  }, [searchText, selectedStatus]);
+  }, [customerRequests, searchText, selectedStatus]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -170,16 +182,17 @@ export default function MyServiceRequestsScreen({
             <Text style={styles.brand}>Fix-Mate</Text>
           </View>
 
-          <Text style={styles.eyebrow}>REQUEST HISTORY · DEMO</Text>
+          <Text style={styles.eyebrow}>REQUEST HISTORY · SESSION DEMO</Text>
           <Text style={styles.title}>My Service Requests</Text>
 
           <View style={styles.disclaimer}>
             <Text style={styles.disclaimerTitle}>
-              Fictional demonstration data
+              Session-only demonstration
             </Text>
             <Text style={styles.disclaimerText}>
-              These sample requests, IDs, customers, dates and statuses are not
-              real. No service requests are connected, saved or updated.
+              Example requests are fictional. Requests you submit are held in
+              memory for this app session only; they are not sent to a
+              technician or retained after closing or reloading the app.
             </Text>
           </View>
 
@@ -236,7 +249,9 @@ export default function MyServiceRequestsScreen({
               </View>
 
               <View style={styles.listHeading}>
-                <Text style={styles.listTitle}>Sample requests</Text>
+                <Text style={styles.listTitle}>
+                  Your requests in this session
+                </Text>
                 <Text style={styles.resultCount}>
                   {filteredRequests.length}{' '}
                   {filteredRequests.length === 1 ? 'request' : 'requests'}
@@ -256,23 +271,31 @@ export default function MyServiceRequestsScreen({
               ) : (
                 <View style={styles.emptyState}>
                   <Text style={styles.emptyIcon}>⌕</Text>
-                  <Text style={styles.emptyTitle}>No requests found</Text>
-                  <Text style={styles.emptyMessage}>
-                    Try a different title or request ID, or clear your filters.
+                  <Text style={styles.emptyTitle}>
+                    {customerRequests.length === 0
+                      ? 'No service requests yet'
+                      : 'No requests found'}
                   </Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => {
-                      setSearchText('');
-                      setSelectedStatus('All');
-                    }}
-                    style={({ pressed }) => [
-                      styles.resetButton,
-                      pressed && styles.pressed,
-                    ]}
-                  >
-                    <Text style={styles.resetButtonText}>Clear filters</Text>
-                  </Pressable>
+                  <Text style={styles.emptyMessage}>
+                    {customerRequests.length === 0
+                      ? 'Requests you submit will appear here.'
+                      : 'Try a different title or request ID, or clear your filters.'}
+                  </Text>
+                  {customerRequests.length > 0 && (
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() => {
+                        setSearchText('');
+                        setSelectedStatus('All');
+                      }}
+                      style={({ pressed }) => [
+                        styles.resetButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.resetButtonText}>Clear filters</Text>
+                    </Pressable>
+                  )}
                 </View>
               )}
           </>
@@ -295,7 +318,7 @@ const colors = {
   slate600: '#475569',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
