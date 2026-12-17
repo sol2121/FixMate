@@ -2,38 +2,33 @@ export function getAIAssistantDemoResponse(userMessage: string): string {
   const message = userMessage.trim().toLocaleLowerCase();
 
   if (
-    /\b(electricity|electrical|electric|wiring|wire|spark|sparking|smoke|gas|gas leak|structural|collapse|swollen battery)\b/.test(
+    /\b(spark|sparking|smoke|gas|gas leak|structural|collapse)\b/.test(
       message,
     ) ||
     message.includes('burning smell') ||
-    message.includes('water near electrical')
+    message.includes('water near electrical') ||
+    message.includes('swollen battery')
   ) {
     return 'This may involve a safety hazard, and I cannot assess it remotely. Keep away from the affected area and contact a qualified technician or local emergency service as appropriate. Do not attempt repairs. This is a keyword-based demo response, not an actual diagnosis.';
   }
 
-  if (/\b(computer|laptop|pc|desktop|software|internet|wifi)\b/.test(message)) {
-    return 'For a computer or IT concern, note the exact error message and when the issue started. If the device is operating normally and shows no signs of heat, liquid damage or battery problems, you may save your work and use the normal restart option. For repeated failures or possible data loss, contact a qualified IT technician. This demo cannot diagnose the cause.';
-  }
-
-  if (/\b(plumbing|water|leak|tap|faucet|drain|pipe)\b/.test(message)) {
-    return 'For a plumbing concern, observe where and when the issue occurs from a safe, dry position, and keep away from electrical equipment near water. Avoid investigating pipes or using harsh drain chemicals. For a major leak, water near electricity, or any gas smell, move away and contact a qualified professional or local emergency service. This is general demo guidance, not a diagnosis.';
-  }
-
   if (
-    /\b(appliance|refrigerator|fridge|washer|washing machine|oven|dishwasher|freezer)\b/.test(
-      message,
-    )
+    /\b(stove|cooker|range|burner|hotplate|oven)\b/.test(message)
   ) {
-    return 'For an appliance concern, note the model and any displayed warning or error code. Do not open covers, handle wiring or move a heavy appliance. If you notice smoke, sparks, unusual heat, a burning smell or a gas odor, keep clear and contact a qualified technician or local emergency service. This demo cannot determine the cause.';
+    return 'For an electric stove concern, turn the controls off and note any displayed error code. Do not open the appliance, move it, or touch wiring. If there is smoke, sparks, a burning smell, unusual heat, or repeated breaker trips, stop using it and contact a qualified technician. This demo cannot diagnose the cause.';
   }
 
-  if (
-    /\b(electronics|electronic|phone|mobile|television|tv|device|charger|battery)\b/.test(
-      message,
-    )
-  ) {
-    return 'For an electronics issue, note the device model and any message on screen. Do not use visibly damaged accessories or open the device. If a battery is swollen, unusually hot, wet, smoking or has a burning smell, stop using it and contact a qualified technician. This is a general demo response, not a diagnosis.';
+  if (/\b(switch|light|lighting|bulb|lamp)\b/.test(message)) {
+    return 'For a light switch concern, check for warning signs from the outside only. If the switch is cool and undamaged, you may check the bulb after turning the light off and letting it cool. Never remove the switch cover or touch wiring. Contact an electrician for heat, buzzing, sparks, or a persistent fault. This is general demo guidance, not a diagnosis.';
   }
 
-  return 'I can offer general demo information for computer/IT, plumbing, appliances or electronics. Tell me which category and what you have noticed. I cannot diagnose a fault; for electrical, gas, structural or other hazardous situations, keep clear and contact a qualified technician or local emergency service.';
+  if (/\b(adapter|charger|charging|power supply|plug)\b/.test(message)) {
+    return 'For a power adapter concern, unplug it by holding the plug and check for visible damage. Use only a compatible, undamaged adapter. Do not open it or use it if it is hot, wet, smoking, or sparking. This demo cannot diagnose the cause.';
+  }
+
+  if (/\b(plumbing|water|leak|tap|faucet|drain|pipe|sink)\b/.test(message)) {
+    return 'For a small plumbing leak, observe and document it from a dry, safe position. Keep away from electrical equipment near water. If you already know a safe, accessible shutoff valve, close it gently; do not force it. For a major leak, water near electricity, or a gas smell, move away and contact qualified help. This is general demo guidance, not a diagnosis.';
+  }
+
+  return 'I can offer general, safety-first demo information about an electric stove, light switch, power adapter, or basic water and plumbing. Tell me which one and what you have noticed. I cannot diagnose a fault; keep clear of hazards and contact a qualified technician when needed.';
 }

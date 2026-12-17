@@ -1,6 +1,7 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useState } from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   Pressable,
   SafeAreaView,
   ScrollView,
@@ -8,43 +9,87 @@ import {
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import type { AccountRole } from '../types/accountRole';
+import type { AccountRole } from '../types/account';
 
 type Language = 'en' | 'am';
 
 type LoginScreenProps = {
-  role: AccountRole;
+  accountType: AccountRole;
   onLogin: () => void;
-  onRegister?: () => void;
+  onRegister: () => void;
   onBack: () => void;
   onExplore: () => void;
+  onForgotPassword?: () => void;
+  onChangeAccountType?: (accountType: AccountRole) => void;
 };
 
 export default function LoginScreen({
-  role,
+  accountType,
   onLogin,
   onRegister,
   onBack,
   onExplore,
+  onForgotPassword,
+  onChangeAccountType,
 }: LoginScreenProps) {
-  const styles = useThemedStyles(baseStyles);
   const [language, setLanguage] = useState<Language>('en');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
   const [error, setError] = useState('');
+  const { width } = useWindowDimensions();
 
   const isAmharic = language === 'am';
-  const roleTitle = role[0].toUpperCase() + role.slice(1);
+  const isAdmin = accountType === 'admin';
+  const isDesktop = width >= 900;
+  const portalLabel = isAdmin
+    ? isAmharic
+      ? 'የአስተዳዳሪ መግቢያ'
+      : 'ADMIN PORTAL'
+    : accountType === 'technician'
+      ? isAmharic
+        ? 'የቴክኒሻን መግቢያ'
+        : 'TECHNICIAN PORTAL'
+      : isAmharic
+        ? 'የደንበኛ መግቢያ'
+        : 'CUSTOMER PORTAL';
+  const screenTitle = isAdmin
+    ? isAmharic
+      ? 'የአስተዳዳሪ መግቢያ'
+      : 'Admin Demo Login'
+    : isAmharic
+      ? 'እንኳን ደህና መጡ'
+      : 'Welcome Back';
+  const introduction = isAdmin
+    ? isAmharic
+      ? 'የአስተዳዳሪ ማሳያውን ለመክፈት ይግቡ።'
+      : 'Sign in to open the local Admin demo dashboard.'
+    : isAmharic
+      ? 'የቤት ጥገና አገልግሎቶችን ለመጠቀም ይግቡ።'
+      : accountType === 'technician'
+        ? 'Sign in to continue to the technician experience.'
+        : 'Sign in to continue with your home repair services.';
+  const identifierLabel = isAdmin
+    ? isAmharic
+      ? 'ኢሜይል ወይም የተጠቃሚ ስም'
+      : 'Email or Username'
+    : isAmharic
+      ? 'ኢሜይል ወይም ስልክ ቁጥር'
+      : 'Email or Phone Number';
 
   const handleLogin = () => {
     if (!identifier.trim() || !password.trim()) {
       setError(
         isAmharic
-          ? 'ኢሜይል/ስልክ እና የይለፍ ቃል ያስገቡ።'
-          : 'Please enter your email/phone and password.',
+          ? isAdmin
+            ? 'ኢሜይል/የተጠቃሚ ስም እና የይለፍ ቃል ያስገቡ።'
+            : 'ኢሜይል/ስልክ እና የይለፍ ቃል ያስገቡ።'
+          : isAdmin
+            ? 'Please enter your email/username and password.'
+            : 'Please enter your email/phone and password.',
       );
       return;
     }
@@ -72,252 +117,339 @@ export default function LoginScreen({
     setError('');
   };
 
+  const fillDemoCredentials = () => {
+    setIdentifier(
+      isAdmin
+        ? 'admin@fixmate.demo'
+        : accountType === 'technician'
+          ? 'sara.tech@fixmate.demo'
+          : 'samira@fixmate.demo',
+    );
+    setPassword('demo1234');
+    setError('');
+  };
+
   return (
     <SafeAreaView style={styles.safeArea}>
-      <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
-        keyboardShouldPersistTaps="handled"
-        showsVerticalScrollIndicator
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={styles.keyboardAvoidingView}
       >
-        <View style={styles.header}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={onBack}
-            style={styles.backButton}
-          >
-            <Text style={styles.backText}>
-              ← {isAmharic ? 'ተመለስ' : 'Back'}
-            </Text>
-          </Pressable>
-
-          <View style={styles.languageToggle}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: language === 'en' }}
-              onPress={() => setLanguage('en')}
-              style={[
-                styles.languageOption,
-                language === 'en' && styles.languageOptionSelected,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.languageText,
-                  language === 'en' && styles.languageTextSelected,
-                ]}
+        <ScrollView
+          style={styles.scrollView}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              paddingHorizontal: width < 400 ? 16 : isDesktop ? 32 : 24,
+            },
+          ]}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator
+        >
+          <View style={[styles.page, isDesktop && styles.pageDesktop]}>
+            <View style={styles.header}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onBack}
+                style={styles.backButton}
               >
-                EN
-              </Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ selected: language === 'am' }}
-              onPress={() => setLanguage('am')}
+                <Text style={styles.backText}>
+                  ← {isAmharic ? 'ተመለስ' : 'Back'}
+                </Text>
+              </Pressable>
+
+              <View style={styles.languageToggle}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch to English"
+                  accessibilityState={{ selected: language === 'en' }}
+                  onPress={() => setLanguage('en')}
+                  style={[
+                    styles.languageOption,
+                    language === 'en' && styles.languageOptionSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.languageText,
+                      language === 'en' && styles.languageTextSelected,
+                    ]}
+                  >
+                    EN
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Switch to Amharic"
+                  accessibilityState={{ selected: language === 'am' }}
+                  onPress={() => setLanguage('am')}
+                  style={[
+                    styles.languageOption,
+                    language === 'am' && styles.languageOptionSelected,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.languageText,
+                      language === 'am' && styles.languageTextSelected,
+                    ]}
+                  >
+                    አማ
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+
+            <View style={styles.brand}>
+              <View style={styles.logo}>
+                <Text style={styles.logoIcon}>🛠️</Text>
+              </View>
+              <View style={styles.brandCopy}>
+                <Text style={styles.brandName}>Fix-Mate</Text>
+                <Text style={styles.location}>Dilla, Ethiopia</Text>
+              </View>
+            </View>
+
+            <View
               style={[
-                styles.languageOption,
-                language === 'am' && styles.languageOptionSelected,
+                styles.loginLayout,
+                isDesktop && styles.loginLayoutDesktop,
               ]}
-            >
-              <Text
-                style={[
-                  styles.languageText,
-                  language === 'am' && styles.languageTextSelected,
-                ]}
-              >
-                አማ
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-
-        <View style={styles.brand}>
-          <View style={styles.logo}>
-            <Text style={styles.logoIcon}>🛠️</Text>
-          </View>
-          <View style={styles.brandCopy}>
-            <Text style={styles.brandName}>Fix-Mate</Text>
-            <Text style={styles.location}>Dilla, Ethiopia</Text>
-          </View>
-        </View>
-
-        <View style={styles.introduction}>
-          <Text style={styles.eyebrow}>
-            {isAmharic ? 'የመለያ መግቢያ' : `${roleTitle.toUpperCase()} LOGIN`}
-          </Text>
-          <Text style={styles.title}>
-            {isAmharic ? 'እንኳን ደህና መጡ' : `${roleTitle} Login`}
-          </Text>
-          <Text style={styles.subtitle}>
-            {isAmharic
-              ? 'ይህ የፊት ገጽ ማሳያ ብቻ ነው።'
-              : `This frontend demo previews the ${roleTitle.toLowerCase()} dashboard; it does not authenticate your identity or permissions.`}
-          </Text>
-        </View>
-
-        <View style={styles.formCard}>
-          <Text style={styles.fieldLabel}>
-            {isAmharic ? 'ኢሜይል ወይም ስልክ ቁጥር' : 'Email or Phone Number'}
-          </Text>
-          <TextInput
-            accessibilityLabel={
-              isAmharic ? 'ኢሜይል ወይም ስልክ ቁጥር' : 'Email or Phone Number'
-            }
-            value={identifier}
-            onChangeText={handleIdentifierChange}
-            placeholder="Email or 09XXXXXXXX"
-            keyboardType="email-address"
-            autoCapitalize="none"
-            style={styles.identifierInput}
-            placeholderTextColor={colors.placeholder}
-          />
-
-          <View style={styles.passwordLabelRow}>
-            <Text style={styles.fieldLabel}>
-              {isAmharic ? 'የይለፍ ቃል' : 'Password'}
-            </Text>
-            <Text style={styles.hint}>Min. 6 characters</Text>
-          </View>
-
-          <View style={styles.passwordInputRow}>
-            <TextInput
-              accessibilityLabel={isAmharic ? 'የይለፍ ቃል' : 'Password'}
-              value={password}
-              onChangeText={handlePasswordChange}
-              placeholder="Enter your password"
-              secureTextEntry={!showPassword}
-              autoCapitalize="none"
-              style={styles.passwordInput}
-              placeholderTextColor={colors.placeholder}
-            />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
-              onPress={() => setShowPassword(!showPassword)}
-              hitSlop={8}
-            >
-              <Text style={styles.passwordToggle}>
-                {showPassword ? 'Hide' : 'Show'}
-              </Text>
-            </Pressable>
-          </View>
-
-          <View style={styles.optionsRow}>
-            <Pressable
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: remember }}
-              onPress={() => setRemember(!remember)}
-              style={styles.rememberOption}
             >
               <View
                 style={[
-                  styles.checkbox,
-                  remember ? styles.checkboxSelected : styles.checkboxUnselected,
+                  styles.introduction,
+                  isDesktop && styles.introductionDesktop,
                 ]}
               >
-                {remember && <Text style={styles.checkmark}>✓</Text>}
+                <Text style={styles.eyebrow}>{portalLabel}</Text>
+                <Text style={styles.title}>{screenTitle}</Text>
+                <Text style={styles.subtitle}>{introduction}</Text>
+                {isAdmin && (
+                  <View style={styles.demoNotice}>
+                    <Text style={styles.demoNoticeText}>
+                      {isAmharic
+                        ? 'የፊት ገጽ ማሳያ ብቻ ነው። ማንኛውንም መለያ እና ቢያንስ 6 ቁምፊ ያለው የይለፍ ቃል ይጠቀሙ፤ እውነተኛ ማረጋገጫ አይደረግም።'
+                        : 'Frontend demo only: any identifier and password with 6+ characters opens the sample dashboard. No authentication is performed.'}
+                    </Text>
+                  </View>
+                )}
               </View>
-              <Text style={styles.rememberText}>
-                {isAmharic ? 'አስታውሰኝ' : 'Remember me'}
-              </Text>
-            </Pressable>
 
-            <Pressable
-              accessibilityRole="button"
-              onPress={() =>
-                setError(
-                  isAmharic
-                    ? 'የይለፍ ቃል መመለሻ በዚህ የፊት ገጽ ማሳያ አልተዘጋጀም።'
-                    : 'Password reset is not available in this frontend demo yet.',
-                )
-              }
-            >
-              <Text style={styles.forgotPassword}>
-                {isAmharic ? 'የይለፍ ቃል ረሱ?' : 'Forgot Password?'}
-              </Text>
-            </Pressable>
-          </View>
+              <View
+                style={[
+                  styles.formColumn,
+                  isDesktop && styles.formColumnDesktop,
+                ]}
+              >
+                <View style={styles.formCard}>
+                  {onChangeAccountType && !isAdmin && (
+                    <View style={styles.demoFillRow}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onChangeAccountType('customer')}
+                        style={[
+                          styles.demoFillButton,
+                          accountType === 'customer' && styles.checkboxSelected,
+                        ]}
+                      >
+                        <Text style={styles.demoFillButtonText}>Customer</Text>
+                      </Pressable>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={() => onChangeAccountType('technician')}
+                        style={[
+                          styles.demoFillButton,
+                          accountType === 'technician' && styles.checkboxSelected,
+                        ]}
+                      >
+                        <Text style={styles.demoFillButtonText}>Technician</Text>
+                      </Pressable>
+                    </View>
+                  )}
+                  <View style={styles.demoFillRow}>
+                    <Text style={styles.demoFillHint}>
+                      {isAmharic ? 'ፈጣን ማሳያ መግቢያ' : 'Quick demo login'}
+                    </Text>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Fill demo credentials"
+                      onPress={fillDemoCredentials}
+                      style={({ pressed }) => [
+                        styles.demoFillButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.demoFillButtonText}>
+                        {isAmharic ? 'ሙላ (Demo)' : 'Fill Demo Credentials'}
+                      </Text>
+                    </Pressable>
+                  </View>
 
-          {error !== '' && (
-            <View accessibilityLiveRegion="polite" style={styles.errorBox}>
-              <Text style={styles.errorText}>{error}</Text>
+                  <Text style={styles.fieldLabel}>{identifierLabel}</Text>
+                  <TextInput
+                    accessibilityLabel={identifierLabel}
+                    value={identifier}
+                    onChangeText={handleIdentifierChange}
+                    placeholder={
+                      isAdmin
+                        ? 'Email or username'
+                        : 'Email or 09XXXXXXXX'
+                    }
+                    keyboardType={isAdmin ? 'default' : 'email-address'}
+                    autoCapitalize="none"
+                    style={styles.identifierInput}
+                    placeholderTextColor={colors.placeholder}
+                  />
+
+                  <View style={styles.passwordLabelRow}>
+                    <Text style={styles.fieldLabel}>
+                      {isAmharic ? 'የይለፍ ቃል' : 'Password'}
+                    </Text>
+                    <Text style={styles.hint}>Min. 6 characters</Text>
+                  </View>
+
+                  <View style={styles.passwordInputRow}>
+                    <TextInput
+                      accessibilityLabel={
+                        isAmharic ? 'የይለፍ ቃል' : 'Password'
+                      }
+                      value={password}
+                      onChangeText={handlePasswordChange}
+                      placeholder="Enter your password"
+                      secureTextEntry={!showPassword}
+                      autoCapitalize="none"
+                      style={styles.passwordInput}
+                      placeholderTextColor={colors.placeholder}
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        showPassword ? 'Hide password' : 'Show password'
+                      }
+                      onPress={() => setShowPassword(!showPassword)}
+                      hitSlop={8}
+                    >
+                      <Text style={styles.passwordToggle}>
+                        {showPassword ? 'Hide' : 'Show'}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.optionsRow}>
+                    <Pressable
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: remember }}
+                      onPress={() => setRemember(!remember)}
+                      style={styles.rememberOption}
+                    >
+                      <View
+                        style={[
+                          styles.checkbox,
+                          remember
+                            ? styles.checkboxSelected
+                            : styles.checkboxUnselected,
+                        ]}
+                      >
+                        {remember && (
+                          <Text style={styles.checkmark}>✓</Text>
+                        )}
+                      </View>
+                      <Text style={styles.rememberText}>
+                        {isAmharic ? 'አስታውሰኝ' : 'Remember me'}
+                      </Text>
+                    </Pressable>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={() =>
+                        onForgotPassword
+                          ? onForgotPassword()
+                          : setError(
+                              isAmharic
+                                ? 'የይለፍ ቃል መመለሻ በዚህ የፊት ገጽ ማሳያ አልተዘጋጀም።'
+                                : 'Password reset is not available in this frontend demo yet.',
+                            )
+                      }
+                    >
+                      <Text style={styles.forgotPassword}>
+                        {isAmharic ? 'የይለፍ ቃል ረሱ?' : 'Forgot Password?'}
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  {error !== '' && (
+                    <View
+                      accessibilityLiveRegion="polite"
+                      style={styles.errorBox}
+                    >
+                      <Text style={styles.errorText}>{error}</Text>
+                    </View>
+                  )}
+
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={handleLogin}
+                    style={({ pressed }) => [
+                      styles.primaryButton,
+                      pressed && styles.pressed,
+                    ]}
+                  >
+                    <Text style={styles.primaryButtonText}>
+                      {isAmharic ? 'ግባ →' : 'Login →'}
+                    </Text>
+                  </Pressable>
+                </View>
+
+                {!isAdmin && (
+                  <View style={styles.registerCard}>
+                    <View style={styles.registerCopy}>
+                      <Text style={styles.registerTitle}>
+                        {isAmharic
+                          ? 'አዲስ ወደ Fix-Mate?'
+                          : 'New to Fix-Mate?'}
+                      </Text>
+                      <Text style={styles.registerDescription}>
+                        {isAmharic
+                          ? 'አዲስ መለያ ይፍጠሩ።'
+                          : 'Create your account today.'}
+                      </Text>
+                    </View>
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={onRegister}
+                      style={({ pressed }) => [
+                        styles.registerButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.registerButtonText}>
+                        {isAmharic ? 'መለያ ፍጠር' : 'Register'}
+                      </Text>
+                    </Pressable>
+                  </View>
+                )}
+
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={onExplore}
+                  style={styles.guestLink}
+                >
+                  <Text style={styles.guestLinkText}>
+                    {isAmharic
+                      ? 'የጥገና መመሪያዎችን እንደ እንግዳ ይመልከቱ'
+                      : 'Explore repair guides as guest →'}
+                  </Text>
+                </Pressable>
+
+                <Text style={styles.footer}>
+                  Fix-Mate • Serving Dilla Community
+                </Text>
+              </View>
             </View>
-          )}
-
-          <Pressable
-            accessibilityRole="button"
-            onPress={handleLogin}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.pressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>
-              {isAmharic ? 'ግባ →' : 'Login →'}
-            </Text>
-          </Pressable>
-        </View>
-
-        {role !== 'customer' && (
-          <View style={styles.roleNotice}>
-            <Text style={styles.roleNoticeTitle}>
-              {role === 'technician'
-                ? 'Technician verification is not performed here'
-                : 'Admin authorization is not performed here'}
-            </Text>
-            <Text style={styles.roleNoticeText}>
-              {role === 'technician'
-                ? 'Technician verification must be controlled by the backend in the real system.'
-                : 'Admin access and permissions must be verified by the backend in the real system.'}
-            </Text>
           </View>
-        )}
-
-        {role === 'customer' && onRegister && (
-          <View style={styles.registerCard}>
-            <View style={styles.registerCopy}>
-              <Text style={styles.registerTitle}>
-                {isAmharic ? 'አዲስ ወደ Fix-Mate?' : 'New to Fix-Mate?'}
-              </Text>
-              <Text style={styles.registerDescription}>
-                {isAmharic
-                  ? 'አዲስ መለያ ይፍጠሩ።'
-                  : 'Create a customer account.'}
-              </Text>
-            </View>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onRegister}
-              style={({ pressed }) => [
-                styles.registerButton,
-                pressed && styles.pressed,
-              ]}
-            >
-              <Text style={styles.registerButtonText}>
-                {isAmharic ? 'መለያ ፍጠር' : 'Register'}
-              </Text>
-            </Pressable>
-          </View>
-        )}
-
-        {role === 'customer' && (
-          <Pressable
-            accessibilityRole="button"
-            onPress={onExplore}
-            style={styles.guestLink}
-          >
-            <Text style={styles.guestLinkText}>
-              {isAmharic
-                ? 'የጥገና መመሪያዎችን እንደ እንግዳ ይመልከቱ'
-                : 'Explore repair guides as guest →'}
-            </Text>
-          </Pressable>
-        )}
-
-        <Text style={styles.footer}>
-          Fix-Mate • Serving Dilla Community
-        </Text>
-      </ScrollView>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
@@ -339,26 +471,35 @@ const colors = {
   placeholder: '#94A3B8',
   red50: '#FEF2F2',
   red600: '#DC2626',
-  blue50: '#EFF6FF',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
     backgroundColor: colors.background,
+  },
+  keyboardAvoidingView: {
+    flex: 1,
   },
   scrollView: {
     flex: 1,
     width: '100%',
   },
   scrollContent: {
-    alignSelf: 'center',
+    alignItems: 'center',
     flexGrow: 1,
-    maxWidth: 560,
     paddingBottom: 40,
-    paddingHorizontal: 20,
     paddingTop: 12,
     width: '100%',
+  },
+  page: {
+    flexGrow: 1,
+    maxWidth: 620,
+    width: '100%',
+  },
+  pageDesktop: {
+    justifyContent: 'center',
+    maxWidth: 1040,
   },
   header: {
     alignItems: 'center',
@@ -384,8 +525,12 @@ const baseStyles = StyleSheet.create({
   },
   languageOption: {
     borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 48,
     paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingVertical: 8,
   },
   languageOptionSelected: {
     backgroundColor: colors.navy,
@@ -430,6 +575,39 @@ const baseStyles = StyleSheet.create({
     marginBottom: 20,
     marginTop: 24,
   },
+  loginLayout: {
+    width: '100%',
+  },
+  loginLayoutDesktop: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 36,
+    marginTop: 20,
+  },
+  introductionDesktop: {
+    flex: 0.9,
+    marginBottom: 0,
+    marginTop: 12,
+    paddingTop: 8,
+  },
+  formColumn: {
+    width: '100%',
+  },
+  formColumnDesktop: {
+    flex: 1,
+    width: 'auto',
+  },
+  demoNotice: {
+    backgroundColor: colors.paleLavender,
+    borderRadius: 12,
+    marginTop: 18,
+    padding: 14,
+  },
+  demoNoticeText: {
+    color: colors.slate600,
+    fontSize: 12,
+    lineHeight: 18,
+  },
   eyebrow: {
     color: colors.teal,
     fontSize: 12,
@@ -447,29 +625,42 @@ const baseStyles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 4,
   },
-  roleNotice: {
-    backgroundColor: colors.blue50,
-    borderRadius: 12,
-    marginBottom: 16,
-    padding: 14,
-  },
-  roleNoticeTitle: {
-    color: colors.navy,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  roleNoticeText: {
-    color: colors.slate600,
-    fontSize: 12,
-    lineHeight: 18,
-    marginTop: 4,
-  },
   formCard: {
     backgroundColor: colors.white,
-    borderColor: colors.slate100,
+    borderColor: colors.slate200,
     borderRadius: 16,
     borderWidth: 1,
     padding: 20,
+  },
+  demoFillRow: {
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginBottom: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  demoFillHint: {
+    color: colors.slate600,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  demoFillButton: {
+    backgroundColor: colors.white,
+    borderColor: colors.slate200,
+    borderRadius: 8,
+    borderWidth: 1,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  demoFillButtonText: {
+    color: colors.navy,
+    fontSize: 12,
+    fontWeight: '700',
   },
   fieldLabel: {
     color: colors.slate800,

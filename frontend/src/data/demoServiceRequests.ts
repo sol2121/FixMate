@@ -1,31 +1,36 @@
-import { demoTechnicians } from './demoTechnicians';
-
 export type DemoServiceRequestStatus =
   | 'Pending'
   | 'Accepted'
+  | 'Rejected'
   | 'In Progress'
   | 'Completed'
   | 'Cancelled';
 
 export type DemoServiceRequest = {
   id: string;
+  customerId: string;
   problemTitle: string;
   category: string;
   technicianId: string | null;
   requestDate: string;
   preferredServiceDate: string;
+  preferredTime?: string;
   location: string;
   status: DemoServiceRequestStatus;
   description: string;
+  additionalNotes?: string;
 };
 
-const technicianIdByName = (name: string) =>
-  demoTechnicians.find((technician) => technician.fullName === name)?.id ?? null;
+export type NewDemoServiceRequest = Omit<
+  DemoServiceRequest,
+  'id' | 'customerId' | 'requestDate' | 'status'
+>;
 
 // Fictional sample requests for display only; no request represents a real customer.
 export const demoServiceRequests: DemoServiceRequest[] = [
   {
     id: 'FM-DEMO-1042',
+    customerId: 'demo-customer-01',
     problemTitle: 'Kitchen tap keeps dripping',
     category: 'Plumbing',
     technicianId: null,
@@ -37,10 +42,24 @@ export const demoServiceRequests: DemoServiceRequest[] = [
       'A sample request describing a steady drip from the kitchen tap. No service request has been submitted.',
   },
   {
+    id: 'FM-DEMO-1055',
+    customerId: 'demo-customer-01',
+    problemTitle: 'Electric stove burner not heating',
+    category: 'Electric Stove',
+    technicianId: 'demo-abel',
+    requestDate: '2026-11-12',
+    preferredServiceDate: '2026-11-15',
+    location: 'Dilla Central (Sesa)',
+    status: 'Completed',
+    description:
+      'Sample completed request used to preview payment and rating screens. No real repair took place.',
+  },
+  {
     id: 'FM-DEMO-1038',
+    customerId: 'demo-customer-02',
     problemTitle: 'Refrigerator not cooling',
     category: 'Home Appliances',
-    technicianId: technicianIdByName('Dawit Girma'),
+    technicianId: 'demo-dawit',
     requestDate: '2026-11-29',
     preferredServiceDate: '2026-12-04',
     location: 'Fictional demo area · Dilla Market area',
@@ -50,9 +69,10 @@ export const demoServiceRequests: DemoServiceRequest[] = [
   },
   {
     id: 'FM-DEMO-1029',
+    customerId: 'demo-customer-03',
     problemTitle: 'Wall light fitting needs assessment',
     category: 'Electrical',
-    technicianId: technicianIdByName('Abel Tadesse'),
+    technicianId: 'demo-abel',
     requestDate: '2026-11-27',
     preferredServiceDate: '2026-12-01',
     location: 'Fictional demo area · Dilla South',
@@ -62,9 +82,10 @@ export const demoServiceRequests: DemoServiceRequest[] = [
   },
   {
     id: 'FM-DEMO-1016',
+    customerId: 'demo-customer-03',
     problemTitle: 'Computer starts slowly',
     category: 'Computer & IT',
-    technicianId: technicianIdByName('Mekdes Worku'),
+    technicianId: 'demo-mekdes',
     requestDate: '2026-11-17',
     preferredServiceDate: '2026-11-20',
     location: 'Fictional demo area · Dilla East',
@@ -74,9 +95,10 @@ export const demoServiceRequests: DemoServiceRequest[] = [
   },
   {
     id: 'FM-DEMO-1007',
+    customerId: 'demo-customer-04',
     problemTitle: 'Dining chair needs adjustment',
     category: 'Furniture',
-    technicianId: technicianIdByName('Natnael Tesfaye'),
+    technicianId: 'demo-natnael',
     requestDate: '2026-11-10',
     preferredServiceDate: '2026-11-14',
     location: 'Fictional demo area · Dilla West',

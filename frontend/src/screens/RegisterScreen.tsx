@@ -1,8 +1,7 @@
-import { useThemedStyles } from '../theme/ThemeContext';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
-  PanResponder,
   Platform,
   Pressable,
   SafeAreaView,
@@ -13,79 +12,125 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import type { DemoAuthResult, DemoRegistration } from '../auth/demoAuth';
-import { useTheme } from '../theme/ThemeContext';
+import * as ImagePicker from 'expo-image-picker';
+import type {
+  AccountType,
+  DemoAccountRegistration,
+} from '../types/account';
 
 type Language = 'en' | 'am';
 
 type RegisterScreenProps = {
+  accountType: AccountType;
   onLogin: () => void;
-  onRegister: (registration: DemoRegistration) => DemoAuthResult;
+  onRegister: (registration: DemoAccountRegistration) => void;
   onBack: () => void;
 };
 
 export default function RegisterScreen({
+  accountType,
   onLogin,
   onRegister,
   onBack,
 }: RegisterScreenProps) {
-  const styles = useThemedStyles(baseStyles);
-  const { mode } = useTheme();
   const [language, setLanguage] = useState<Language>('en');
-  const [role, setRole] = useState<'customer' | 'technician'>('customer');
   const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
+  const [specialtyInput, setSpecialtyInput] = useState('');
+  const [specialties, setSpecialties] = useState<string[]>([]);
+  const [serviceLocation, setServiceLocation] = useState('');
+  const [profilePictureUri, setProfilePictureUri] = useState<string | null>(
+    null,
+  );
+  const [profilePictureMessage, setProfilePictureMessage] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [specialty, setSpecialty] = useState('');
-  const [experienceYears, setExperienceYears] = useState('');
-  const [serviceArea, setServiceArea] = useState('');
-  const [qualifications, setQualifications] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const isAmharic = language === 'am';
+  const isTechnician = accountType === 'technician';
 
   const labels = {
-    back: isAmharic ? 'ተመለስ' : 'Back',
-    title: isAmharic ? 'መለያ ይፍጠሩ' : 'Create Your Account',
-    subtitle: isAmharic
-      ? 'ከአካባቢዎ ባለሙያዎች ጋር ይገናኙ።'
-      : 'Join Fix-Mate for repair guidance and local professionals.',
-    fullName: isAmharic ? 'ሙሉ ስም' : 'Full Name',
-    username: isAmharic ? 'የተጠቃሚ ስም' : 'Username',
-    phone: isAmharic ? 'ስልክ ቁጥር' : 'Mobile Phone',
-    email: isAmharic ? 'ኢሜይል' : 'Email Address',
-    password: isAmharic ? 'የይለፍ ቃል' : 'Password',
-    confirm: isAmharic ? 'የይለፍ ቃል ያረጋግጡ' : 'Confirm Password',
+    back: isAmharic ? 'á‰°áˆ˜áˆˆáˆµ' : 'Back',
+    title: isAmharic ? 'áˆ˜áˆˆá‹« á‹­ááŒ áˆ©' : 'Create Your Account',
+    subtitle: isTechnician
+      ? isAmharic
+        ? 'á‹¨áŒ¥áŒˆáŠ“ á‰£áˆˆáˆ™á‹« áˆ˜áŒˆáˆˆáŒ« áˆˆáˆ›á‹˜áŒ‹áŒ€á‰µ á‹¨áˆ˜áˆˆá‹« áˆ˜áˆ¨áŒƒá‹ŽáŠ• á‹«áˆµáŒˆá‰¡á¢'
+        : 'Enter your account details and technician profile information.'
+      : isAmharic
+        ? 'á‹¨áŒ¥áŒˆáŠ“ áˆ˜áˆ˜áˆªá‹«á‹Žá‰½áŠ• á‹­áŒ á‰€áˆ™ áŠ¥áŠ“ á‹¨áŠ áŠ«á‰£á‰¢á‹ŽáŠ• á‰£áˆˆáˆ™á‹«á‹Žá‰½ á‹«áŒáŠ™á¢'
+        : 'Create an account to explore repair guidance and local technicians.',
+    accountType: isTechnician
+      ? isAmharic
+        ? 'á‰´áŠ­áŠ’áˆ»áŠ•'
+        : 'Technician'
+      : isAmharic
+        ? 'á‹°áŠ•á‰ áŠ›'
+        : 'Customer',
+    fullName: isAmharic ? 'áˆ™áˆ‰ áˆµáˆ' : 'Full Name',
+    phone: isAmharic ? 'áˆµáˆáŠ­ á‰áŒ¥áˆ­' : 'Mobile Phone',
+    email: isAmharic ? 'áŠ¢áˆœá‹­áˆ (áŠ áˆ›áˆ«áŒ­)' : 'Email Address (Optional)',
+    password: isAmharic ? 'á‹¨á‹­áˆˆá á‰ƒáˆ' : 'Password',
+    confirm: isAmharic ? 'á‹¨á‹­áˆˆá á‰ƒáˆ á‹«áˆ¨áŒ‹áŒáŒ¡' : 'Confirm Password',
+    create: isAmharic ? 'áˆ˜áˆˆá‹« ááŒ áˆ­' : 'Create Account',
     terms: isAmharic
-      ? 'የአገልግሎት ውሉን እና የግላዊነት ፖሊሲውን ተቀብያለሁ።'
+      ? 'á‹¨áŠ áŒˆáˆáŒáˆŽá‰µ á‹áˆ‰áŠ• áŠ¥áŠ“ á‹¨áŒáˆ‹á‹ŠáŠá‰µ á–áˆŠáˆ²á‹áŠ• á‰°á‰€á‰¥á‹«áˆˆáˆá¢'
       : 'I agree to the Terms of Service and Privacy Policy.',
     already: isAmharic
-      ? 'አስቀድመው መለያ አለዎት?'
+      ? 'áŠ áˆµá‰€á‹µáˆ˜á‹ áˆ˜áˆˆá‹« áŠ áˆˆá‹Žá‰µ?'
       : 'Already have an account?',
-    login: isAmharic ? 'ግባ' : 'Sign In',
+    login: isAmharic ? 'áŒá‰£' : 'Sign In',
+    technicianProfile: isAmharic
+      ? 'á‹¨á‰´áŠ­áŠ’áˆ»áŠ• áˆ˜áŒˆáˆˆáŒ«'
+      : 'Technician profile',
+    profilePicture: isAmharic ? 'á‹¨áˆ˜áŒˆáˆˆáŒ« áŽá‰¶' : 'Profile Picture',
+    choosePhoto: isAmharic ? 'áŽá‰¶ á‹­áˆáˆ¨áŒ¡' : 'Choose photo',
+    changePhoto: isAmharic ? 'á‰€á‹­áˆ­' : 'Change',
+    removePhoto: isAmharic ? 'áŠ áˆµá‹ˆáŒá‹µ' : 'Remove',
+    photoDemoNote: isAmharic
+      ? 'áŽá‰¶á‹ áˆˆá‹šáˆ… áˆ›áˆ³á‹« á‰¥á‰» áŠá‹á¤ á‹ˆá‹° áˆ°áˆ­á‰¨áˆ­ áŠ á‹­áˆ‹áŠ­áˆ á‹ˆá‹­áˆ á‰ á‰‹áˆšáŠá‰µ áŠ á‹­á‰€áˆ˜áŒ¥áˆá¢'
+      : 'The photo is for this demo only; it is not uploaded or permanently stored.',
+    photoPermissionDenied: isAmharic
+      ? 'áŽá‰¶ áˆˆáˆ˜áˆáˆ¨áŒ¥ á‹¨áŒ‹áˆˆáˆª áˆá‰ƒá‹µ á‹«áˆµáˆáˆáŒ‹áˆá¢'
+      : 'Gallery permission is needed to choose a photo.',
+    profilePictureRequired: isAmharic
+      ? 'áŠ¥á‰£áŠ­á‹Ž á‹¨áˆ˜áŒˆáˆˆáŒ« áŽá‰¶ á‹­áˆáˆ¨áŒ¡á¢'
+      : 'Choose a profile picture to continue.',
+    photoSelectionFailed: isAmharic
+      ? 'áŽá‰¶á‹áŠ• áˆ˜áˆáˆ¨áŒ¥ áŠ áˆá‰°á‰»áˆˆáˆá¢ áŠ¥á‰£áŠ­á‹Ž áŠ¥áŠ•á‹°áŒˆáŠ“ á‹­áˆžáŠ­áˆ©á¢'
+      : 'Could not select the photo. Please try again.',
+    unsupportedPhotoFormat: isAmharic
+      ? 'áŠ¥á‰£áŠ­á‹Ž JPG á‹ˆá‹­áˆ PNG áŽá‰¶ á‹­áˆáˆ¨áŒ¡á¢'
+      : 'Choose a JPG or PNG photo.',
+    specialty: isAmharic ? 'á‹¨áŒ¥áŒˆáŠ“ áˆá‹© á‰½áˆŽá‰³' : 'Repair specialty',
+    specialties: isAmharic ? 'á‹¨áŒ¥áŒˆáŠ“ áˆá‹© á‰½áˆŽá‰³á‹Žá‰½' : 'Repair specialties',
+    add: isAmharic ? 'áŒ¨áˆáˆ­' : 'Add',
+    removeSpecialty: isAmharic ? 'áˆá‹© á‰½áˆŽá‰³áŠ• áŠ áˆµá‹ˆáŒá‹µ' : 'Remove specialty',
+    serviceLocation: isAmharic ? 'á‹¨áŠ áŒˆáˆáŒáˆŽá‰µ á‰¦á‰³' : 'Service Location',
+    emptySpecialty: isAmharic
+      ? 'áŠ¥á‰£áŠ­á‹Ž á‹¨áŒ¥áŒˆáŠ“ áˆá‹© á‰½áˆŽá‰³ á‹«áˆµáŒˆá‰¡á¢'
+      : 'Enter a repair specialty.',
+    duplicateSpecialty: isAmharic
+      ? 'á‹­áˆ… áˆá‹© á‰½áˆŽá‰³ áŠ áˆµá‰€á‹µáˆž á‰°áŒ¨áˆáˆ¯áˆá¢'
+      : 'This specialty has already been added.',
+    serviceLocationPlaceholder: isAmharic
+      ? 'áˆˆáˆáˆ³áˆŒ á‹¨á‹²áˆ‹ á‹©áŠ’á‰¨áˆ­áˆ²á‰² áŠ áŠ«á‰£á‰¢'
+      : 'e.g. In front of Dillayte Hotel',
+    profileHint: isAmharic
+      ? 'á‹¨á‰´áŠ­áŠ’áˆ»áŠ• áˆ˜áŒˆáˆˆáŒ«á‹Žá‰½ áŠ¨áˆ˜áˆ¨áŒ‹áŒˆáŒ£á‰¸á‹ á‰ áŠá‰µ á‰ áŠ áˆµá‰°á‹³á‹³áˆª áˆ˜áŒˆáˆáŒˆáˆ áŠ áˆˆá‰£á‰¸á‹á¢'
+      : 'An Admin must review technician profiles before verification.',
+    demoNotice: isTechnician
+      ? isAmharic
+        ? 'á‹¨á‰´áŠ­áŠ’áˆ»áŠ• áˆá‹áŒˆá‰£ á‹¨áŠá‰µ áŒˆáŒ½ áˆ›áˆ³á‹« á‰¥á‰» áŠá‹á¢ áŠ¥á‹áŠá‰°áŠ› áˆ˜áˆˆá‹« áŠ á‹­áˆáŒ áˆ­áˆá¤ á‹¨áŠ áˆµá‰°á‹³á‹³áˆª áˆ›áˆ¨áŒ‹áŒˆáŒ«áˆ áŠ áˆá‰°áŠ¨áŠ“á‹ˆáŠáˆá¢'
+        : 'Technician registration is a frontend demo. No account is created, and Admin verification is not performed.'
+      : isAmharic
+        ? 'á‹­áˆ… á‹¨áŠá‰µ áŒˆáŒ½ áˆ›áˆ³á‹« áŠá‹á¢ áŠ¥á‹áŠá‰°áŠ› áˆ˜áˆˆá‹« áŠ á‹­áˆáŒ áˆ­áˆ áŠ¥áŠ“ áˆ˜áˆ¨áŒƒá‹Ž áŠ á‹­áˆ‹áŠ­áˆá¢'
+        : 'This is a frontend demo. No account is created and your details are not sent.',
   };
-  const setSelectedRole = (selectedRole: 'customer' | 'technician') => {
-    setRole(selectedRole);
-    setErrors({});
-  };
-
-  const roleSwipeResponder = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponderCapture: (_event, gestureState) =>
-        Math.abs(gestureState.dx) >= 70 &&
-        Math.abs(gestureState.dx) > Math.abs(gestureState.dy) * 1.3,
-      onPanResponderRelease: (_event, gestureState) => {
-        setRole(gestureState.dx < 0 ? 'technician' : 'customer');
-        setErrors({});
-      },
-    }),
-  ).current;
 
   const passwordStrength = () => {
     if (!password) return 0;
@@ -103,56 +148,52 @@ export default function RegisterScreen({
 
     if (fullName.trim().length < 3) {
       newErrors.fullName = isAmharic
-        ? 'ሙሉ ስምዎን ያስገቡ።'
+        ? 'áˆ™áˆ‰ áˆµáˆá‹ŽáŠ• á‹«áˆµáŒˆá‰¡á¢'
         : 'Please enter your full name.';
-    }
-
-    if (username.trim().length < 3) {
-      newErrors.username = 'Username must contain at least 3 characters.';
     }
 
     const cleanPhone = phone.replace(/\s/g, '');
     if (!/^9\d{8}$/.test(cleanPhone)) {
       newErrors.phone = isAmharic
-        ? 'ትክክለኛ 9 አሃዝ ስልክ ያስገቡ።'
+        ? 'á‰µáŠ­áŠ­áˆˆáŠ› 9 áŠ áˆƒá‹ áˆµáˆáŠ­ á‹«áˆµáŒˆá‰¡á¢'
         : 'Enter a valid 9-digit Ethiopian mobile number.';
     }
 
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       newErrors.email = 'Enter a valid email address.';
     }
 
     if (password.length < 8) {
       newErrors.password = isAmharic
-        ? 'የይለፍ ቃሉ ቢያንስ 8 ፊደላት ይሁን።'
+        ? 'á‹¨á‹­áˆˆá á‰ƒáˆ‰ á‰¢á‹«áŠ•áˆµ 8 áŠá‹°áˆ‹á‰µ á‹­áˆáŠ•á¢'
         : 'Password must contain at least 8 characters.';
     }
 
     if (password !== confirmPassword) {
       newErrors.confirmPassword = isAmharic
-        ? 'የይለፍ ቃሎች አይመሳሰሉም።'
+        ? 'á‹¨á‹­áˆˆá á‰ƒáˆŽá‰½ áŠ á‹­áˆ˜áˆ³áˆ°áˆ‰áˆá¢'
         : 'Passwords do not match.';
     }
 
     if (!acceptedTerms) {
       newErrors.terms = isAmharic
-        ? 'የአገልግሎት ውሉን ይቀበሉ።'
+        ? 'á‹¨áŠ áŒˆáˆáŒáˆŽá‰µ á‹áˆ‰áŠ• á‹­á‰€á‰ áˆ‰á¢'
         : 'You must accept the terms to continue.';
     }
 
-    if (role === 'technician') {
-      if (!specialty.trim()) {
-        newErrors.specialty = 'Enter your primary repair skill or specialty.';
+    if (isTechnician) {
+      if (!profilePictureUri) {
+        newErrors.profilePicture = labels.profilePictureRequired;
       }
-      if (!/^\d{1,2}$/.test(experienceYears) || Number(experienceYears) < 0) {
-        newErrors.experienceYears = 'Enter your experience in whole years.';
+      if (specialties.length === 0) {
+        newErrors.specialties = isAmharic
+          ? 'á‰¢á‹«áŠ•áˆµ áŠ áŠ•á‹µ á‹¨áŒ¥áŒˆáŠ“ áˆá‹© á‰½áˆŽá‰³ á‹«áˆµáŒˆá‰¡á¢'
+          : 'Add at least one repair specialty.';
       }
-      if (!serviceArea.trim()) {
-        newErrors.serviceArea = 'Enter the area where you provide service.';
-      }
-      if (!qualifications.trim()) {
-        newErrors.qualifications =
-          'Describe your relevant qualifications or experience.';
+      if (!serviceLocation.trim()) {
+        newErrors.serviceLocation = isAmharic
+          ? 'á‹¨áŠ áŒˆáˆáŒáˆŽá‰µ á‰¦á‰³á‹ŽáŠ• á‹«áˆµáŒˆá‰¡á¢'
+          : 'Enter your service location.';
       }
     }
 
@@ -162,26 +203,109 @@ export default function RegisterScreen({
 
   const handleRegister = () => {
     if (!validateForm()) return;
-    const result = onRegister({
-      role,
+    if (isTechnician && !profilePictureUri) {
+      setErrors((current) => ({
+        ...current,
+        profilePicture: labels.profilePictureRequired,
+      }));
+      return;
+    }
+
+    const registration: DemoAccountRegistration = {
+      accountType,
       fullName: fullName.trim(),
-      username: username.trim(),
       phone: phone.replace(/\s/g, ''),
       email: email.trim(),
-      password,
-      ...(role === 'technician'
+      ...(isTechnician && profilePictureUri
         ? {
-            specialty: specialty.trim(),
-            experienceYears: Number(experienceYears),
-            serviceArea: serviceArea.trim(),
-            qualifications: qualifications.trim(),
+            technicianProfile: {
+              specialties,
+              serviceLocation: serviceLocation.trim(),
+            profilePictureUri,
+            },
           }
         : {}),
-    });
+    };
+    onRegister(registration);
+  };
 
-    if (!result.success) {
-      setErrors({ submit: result.message });
+  const handlePickProfilePicture = async () => {
+    setProfilePictureMessage('');
+    try {
+      const permission =
+        await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!permission.granted) {
+        setProfilePictureMessage(labels.photoPermissionDenied);
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+
+      if (result.canceled) return;
+
+      const asset = result.assets[0];
+      if (!asset) {
+        setProfilePictureMessage(labels.photoSelectionFailed);
+        return;
+      }
+
+      const mimeType = asset.mimeType?.toLowerCase();
+      const isJpegOrPng = mimeType
+        ? ['image/jpeg', 'image/jpg', 'image/png'].includes(mimeType)
+        : /\.(jpe?g|png)$/i.test(asset.fileName ?? '');
+      if (!isJpegOrPng) {
+        setProfilePictureMessage(labels.unsupportedPhotoFormat);
+        return;
+      }
+
+      setProfilePictureUri(asset.uri);
+      setErrors((current) => ({ ...current, profilePicture: '' }));
+    } catch {
+      setProfilePictureMessage(labels.photoSelectionFailed);
     }
+  };
+
+  const handleRemoveProfilePicture = () => {
+    setProfilePictureUri(null);
+    setProfilePictureMessage('');
+  };
+
+  const handleAddSpecialty = () => {
+    const specialty = specialtyInput.trim();
+    if (!specialty) {
+      setErrors((current) => ({
+        ...current,
+        specialties: labels.emptySpecialty,
+      }));
+      return;
+    }
+
+    if (
+      specialties.some(
+        (existing) => existing.toLowerCase() === specialty.toLowerCase(),
+      )
+    ) {
+      setErrors((current) => ({
+        ...current,
+        specialties: labels.duplicateSpecialty,
+      }));
+      return;
+    }
+
+    setSpecialties((current) => [...current, specialty]);
+    setSpecialtyInput('');
+    setErrors((current) => ({ ...current, specialties: '' }));
+  };
+
+  const handleRemoveSpecialty = (specialtyToRemove: string) => {
+    setSpecialties((current) =>
+      current.filter((specialty) => specialty !== specialtyToRemove),
+    );
   };
 
   const errorText = (message?: string) => {
@@ -191,10 +315,10 @@ export default function RegisterScreen({
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle={mode === 'dark' ? 'light-content' : 'dark-content'} />
+      <StatusBar barStyle="dark-content" />
       <KeyboardAvoidingView
         style={styles.keyboardAvoidingView}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : Platform.OS === 'android' ? 'height' : undefined}
       >
         <ScrollView
           style={styles.scrollView}
@@ -208,7 +332,7 @@ export default function RegisterScreen({
               onPress={onBack}
               style={styles.backButton}
             >
-              <Text style={styles.backText}>← {labels.back}</Text>
+              <Text style={styles.backText}>â† {labels.back}</Text>
             </Pressable>
 
             <View style={styles.languageToggle}>
@@ -232,22 +356,22 @@ export default function RegisterScreen({
                   language === 'am' && styles.languageOptionSelected,
                 ]}
               >
-                <Text style={styles.languageText}>አማ</Text>
+                <Text style={styles.languageText}>áŠ áˆ›</Text>
               </Pressable>
             </View>
           </View>
 
           <View style={styles.brand}>
             <View style={styles.logo}>
-              <Text style={styles.logoIcon}>⌂</Text>
+              <Text style={styles.logoIcon}>âŒ‚</Text>
             </View>
             <View style={styles.brandCopy}>
               <Text style={styles.brandName}>Fix-Mate</Text>
               <Text style={styles.location}>Dilla, Ethiopia</Text>
             </View>
-            <View style={styles.customerBadge}>
-              <Text style={styles.customerBadgeText}>
-                {role === 'customer' ? 'Customer' : 'Technician'}
+            <View style={styles.accountTypeBadge}>
+              <Text style={styles.accountTypeBadgeText}>
+                {labels.accountType}
               </Text>
             </View>
           </View>
@@ -257,50 +381,11 @@ export default function RegisterScreen({
             <Text style={styles.subtitle}>{labels.subtitle}</Text>
           </View>
 
-          <View
-            {...roleSwipeResponder.panHandlers}
-          >
-            <View
-              accessibilityLabel="Choose account type. Swipe horizontally to switch."
-              style={styles.roleSelector}
-            >
-              {(['customer', 'technician'] as const).map((option) => (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: role === option }}
-                  key={option}
-                  onPress={() => setSelectedRole(option)}
-                  style={[
-                    styles.roleOption,
-                    role === option && styles.roleOptionSelected,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.roleOptionTitle,
-                      role === option && styles.roleOptionTitleSelected,
-                    ]}
-                  >
-                    {option === 'customer' ? 'Customer' : 'Technician'}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={styles.roleHint}>
-              Swipe left or right to switch registration forms.
-            </Text>
+          <View style={styles.demoNotice}>
+            <Text style={styles.demoNoticeText}>{labels.demoNotice}</Text>
+          </View>
 
           <View style={styles.formCard}>
-            <View style={styles.demoNotice}>
-              <Text style={styles.demoNoticeTitle}>
-                Temporary demo account
-              </Text>
-              <Text style={styles.demoNoticeText}>
-                This frontend-only account is kept in memory for this app
-                session. It is not a permanent or secure account.
-              </Text>
-            </View>
-
             <View style={styles.fieldGroup}>
               <Text style={styles.fieldLabel}>{labels.fullName} *</Text>
               <TextInput
@@ -313,37 +398,6 @@ export default function RegisterScreen({
                 autoCapitalize="words"
               />
               {errorText(errors.fullName)}
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>{labels.username} *</Text>
-              <TextInput
-                accessibilityLabel={labels.username}
-                style={styles.input}
-                placeholder="Choose a username"
-                placeholderTextColor={colors.slate400}
-                value={username}
-                onChangeText={setUsername}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-              {errorText(errors.username)}
-            </View>
-
-            <View style={styles.fieldGroup}>
-              <Text style={styles.fieldLabel}>{labels.email} *</Text>
-              <TextInput
-                accessibilityLabel={labels.email}
-                style={styles.input}
-                placeholder="name@example.com"
-                placeholderTextColor={colors.slate400}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={email}
-                onChangeText={setEmail}
-              />
-              {errorText(errors.email)}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -367,6 +421,21 @@ export default function RegisterScreen({
                 SMS verification will be connected later.
               </Text>
               {errorText(errors.phone)}
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>{labels.email}</Text>
+              <TextInput
+                accessibilityLabel={labels.email}
+                style={styles.input}
+                placeholder="name@example.com"
+                placeholderTextColor={colors.slate400}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                value={email}
+                onChangeText={setEmail}
+              />
+              {errorText(errors.email)}
             </View>
 
             <View style={styles.fieldGroup}>
@@ -460,70 +529,140 @@ export default function RegisterScreen({
               {errorText(errors.confirmPassword)}
               {confirmPassword.length > 0 &&
                 password === confirmPassword && (
-                  <Text style={styles.passwordMatch}>✓ Passwords match</Text>
+                  <Text style={styles.passwordMatch}>âœ“ Passwords match</Text>
                 )}
             </View>
 
-            {role === 'technician' && (
-              <>
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>
-                    Primary skill or specialty *
-                  </Text>
-                  <TextInput
-                    accessibilityLabel="Primary skill or specialty"
-                    style={styles.input}
-                    placeholder="e.g. Plumbing"
-                    placeholderTextColor={colors.slate400}
-                    value={specialty}
-                    onChangeText={setSpecialty}
-                  />
-                  {errorText(errors.specialty)}
-                </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Years of experience *</Text>
-                  <TextInput
-                    accessibilityLabel="Years of experience"
-                    style={styles.input}
-                    placeholder="e.g. 3"
-                    placeholderTextColor={colors.slate400}
-                    keyboardType="number-pad"
-                    value={experienceYears}
-                    onChangeText={setExperienceYears}
-                  />
-                  {errorText(errors.experienceYears)}
-                </View>
-
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.fieldLabel}>Service area *</Text>
-                  <TextInput
-                    accessibilityLabel="Service area"
-                    style={styles.input}
-                    placeholder="e.g. Dilla Central"
-                    placeholderTextColor={colors.slate400}
-                    value={serviceArea}
-                    onChangeText={setServiceArea}
-                  />
-                  {errorText(errors.serviceArea)}
-                </View>
+            {isTechnician && (
+              <View style={styles.technicianProfileCard}>
+                <Text style={styles.technicianProfileTitle}>
+                  {labels.technicianProfile}
+                </Text>
+                <Text style={styles.technicianProfileHint}>
+                  {labels.profileHint}
+                </Text>
 
                 <View style={styles.fieldGroup}>
                   <Text style={styles.fieldLabel}>
-                    Qualifications and experience *
+                    {labels.profilePicture} *
+                  </Text>
+                  <View style={styles.profilePictureRow}>
+                    <View style={styles.profilePicturePreview}>
+                      {profilePictureUri ? (
+                        <Image
+                          accessibilityLabel={labels.profilePicture}
+                          source={{ uri: profilePictureUri }}
+                          style={styles.profilePictureImage}
+                        />
+                      ) : (
+                        <Text style={styles.profilePicturePlaceholder}>+</Text>
+                      )}
+                    </View>
+                    <View style={styles.profilePictureActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        onPress={handlePickProfilePicture}
+                        style={({ pressed }) => [
+                          styles.profilePictureButton,
+                          pressed && styles.pressed,
+                        ]}
+                      >
+                        <Text style={styles.profilePictureButtonText}>
+                          {profilePictureUri
+                            ? labels.changePhoto
+                            : labels.choosePhoto}
+                        </Text>
+                      </Pressable>
+                      {profilePictureUri && (
+                        <Pressable
+                          accessibilityRole="button"
+                          onPress={handleRemoveProfilePicture}
+                          style={styles.removePhotoButton}
+                        >
+                          <Text style={styles.removePhotoButtonText}>
+                            {labels.removePhoto}
+                          </Text>
+                        </Pressable>
+                      )}
+                    </View>
+                  </View>
+                  <Text style={styles.profilePictureNote}>
+                    {labels.photoDemoNote}
+                  </Text>
+                  {errorText(errors.profilePicture)}
+                  {errorText(profilePictureMessage)}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    {labels.specialties} *
+                  </Text>
+                  <View style={styles.specialtyEntryRow}>
+                    <TextInput
+                      accessibilityLabel={labels.specialty}
+                      style={[styles.input, styles.specialtyInput]}
+                      placeholder={labels.specialty}
+                      placeholderTextColor={colors.slate400}
+                      value={specialtyInput}
+                      onChangeText={setSpecialtyInput}
+                      autoCapitalize="sentences"
+                      onSubmitEditing={handleAddSpecialty}
+                      returnKeyType="done"
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      onPress={handleAddSpecialty}
+                      style={({ pressed }) => [
+                        styles.addSpecialtyButton,
+                        pressed && styles.pressed,
+                      ]}
+                    >
+                      <Text style={styles.addSpecialtyButtonText}>
+                        {labels.add}
+                      </Text>
+                    </Pressable>
+                  </View>
+                  {specialties.length > 0 && (
+                    <View style={styles.specialtyTagList}>
+                      {specialties.map((specialty) => (
+                        <View key={specialty} style={styles.specialtyTag}>
+                          <Text style={styles.specialtyTagText}>
+                            {specialty}
+                          </Text>
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`${labels.removeSpecialty}: ${specialty}`}
+                            onPress={() => handleRemoveSpecialty(specialty)}
+                            hitSlop={6}
+                            style={styles.removeSpecialtyButton}
+                          >
+                            <Text style={styles.removeSpecialtyButtonText}>
+                              Ã—
+                            </Text>
+                          </Pressable>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                  {errorText(errors.specialties)}
+                </View>
+
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>
+                    {labels.serviceLocation} *
                   </Text>
                   <TextInput
-                    accessibilityLabel="Qualifications and experience"
-                    style={[styles.input, styles.multilineInput]}
-                    placeholder="Describe relevant training and experience"
+                    accessibilityLabel={labels.serviceLocation}
+                    style={styles.input}
+                    placeholder={labels.serviceLocationPlaceholder}
                     placeholderTextColor={colors.slate400}
-                    multiline
-                    value={qualifications}
-                    onChangeText={setQualifications}
+                    value={serviceLocation}
+                    onChangeText={setServiceLocation}
+                    autoCapitalize="words"
                   />
-                  {errorText(errors.qualifications)}
+                  {errorText(errors.serviceLocation)}
                 </View>
-              </>
+              </View>
             )}
 
             <View style={styles.termsGroup}>
@@ -541,7 +680,7 @@ export default function RegisterScreen({
                       : styles.checkboxUnselected,
                   ]}
                 >
-                  {acceptedTerms && <Text style={styles.checkmark}>✓</Text>}
+                  {acceptedTerms && <Text style={styles.checkmark}>âœ“</Text>}
                 </View>
                 <Text style={styles.termsText}>{labels.terms}</Text>
               </Pressable>
@@ -556,13 +695,8 @@ export default function RegisterScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.primaryButtonText}>
-                Create {role === 'customer' ? 'Customer' : 'Technician'} Account
-                {' →'}
-              </Text>
+              <Text style={styles.primaryButtonText}>{labels.create} â†’</Text>
             </Pressable>
-            {errorText(errors.submit)}
-            </View>
           </View>
 
           <View style={styles.loginPrompt}>
@@ -572,7 +706,7 @@ export default function RegisterScreen({
             </Pressable>
           </View>
 
-          <Text style={styles.footer}>Fix-Mate • Dilla, Ethiopia</Text>
+          <Text style={styles.footer}>Fix-Mate â€¢ Dilla, Ethiopia</Text>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -595,7 +729,7 @@ const colors = {
   red600: '#DC2626',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,
@@ -606,14 +740,15 @@ const baseStyles = StyleSheet.create({
   scrollView: {
     backgroundColor: colors.background,
     flex: 1,
+    width: '100%',
   },
   scrollContent: {
     alignSelf: 'center',
     flexGrow: 1,
-    maxWidth: 560,
-    paddingBottom: 24,
-    paddingHorizontal: 20,
-    paddingTop: 10,
+    maxWidth: 1000,
+    paddingBottom: 32,
+    paddingHorizontal: 24,
+    paddingTop: 16,
     width: '100%',
   },
   header: {
@@ -679,14 +814,14 @@ const baseStyles = StyleSheet.create({
     color: colors.slate500,
     fontSize: 12,
   },
-  customerBadge: {
+  accountTypeBadge: {
     backgroundColor: colors.paleGreen,
     borderRadius: 999,
     marginLeft: 'auto',
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  customerBadgeText: {
+  accountTypeBadgeText: {
     color: colors.teal,
     fontSize: 12,
     fontWeight: '600',
@@ -705,70 +840,24 @@ const baseStyles = StyleSheet.create({
     lineHeight: 20,
     marginTop: 4,
   },
-  roleSelector: {
+  demoNotice: {
     backgroundColor: colors.lavender,
     borderRadius: 12,
-    flexDirection: 'row',
-    padding: 4,
-  },
-  roleOption: {
-    alignItems: 'center',
-    borderRadius: 9,
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 8,
-    paddingVertical: 10,
-  },
-  roleOptionSelected: {
-    backgroundColor: colors.white,
-    borderColor: colors.slate200,
-    borderWidth: 1,
-    shadowColor: colors.navy,
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  roleOptionTitle: {
-    color: colors.slate600,
-    fontSize: 14,
-    fontWeight: '700',
-    textAlign: 'center',
-  },
-  roleOptionTitleSelected: {
-    color: colors.navy,
-  },
-  roleHint: {
-    color: colors.slate500,
-    fontSize: 11,
-    marginBottom: 12,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  demoNotice: {
-    backgroundColor: '#EEF4FA',
-    borderRadius: 10,
-    marginBottom: 16,
+    marginBottom: 14,
     padding: 12,
   },
-  demoNoticeTitle: {
+  demoNoticeText: {
     color: colors.navy,
     fontSize: 12,
-    fontWeight: '800',
-  },
-  demoNoticeText: {
-    color: colors.slate600,
-    fontSize: 11,
-    lineHeight: 16,
-    marginTop: 3,
+    lineHeight: 18,
   },
   formCard: {
     backgroundColor: colors.white,
     borderColor: '#F1F5F9',
     borderRadius: 16,
     borderWidth: 1,
-    padding: 16,
+    padding: 20,
+    width: '100%',
   },
   fieldGroup: {
     marginBottom: 12,
@@ -788,11 +877,6 @@ const baseStyles = StyleSheet.create({
     fontSize: 14,
     height: 44,
     paddingHorizontal: 12,
-  },
-  multilineInput: {
-    height: 92,
-    paddingTop: 10,
-    textAlignVertical: 'top',
   },
   phoneRow: {
     flexDirection: 'row',
@@ -891,6 +975,133 @@ const baseStyles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     marginTop: 4,
+  },
+  technicianProfileCard: {
+    backgroundColor: colors.lavender,
+    borderRadius: 12,
+    marginBottom: 14,
+    padding: 12,
+  },
+  technicianProfileTitle: {
+    color: colors.navy,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  technicianProfileHint: {
+    color: colors.slate600,
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 12,
+    marginTop: 4,
+  },
+  profilePictureRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  profilePicturePreview: {
+    alignItems: 'center',
+    backgroundColor: colors.white,
+    borderColor: colors.slate200,
+    borderRadius: 44,
+    borderWidth: 1,
+    height: 88,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: 88,
+  },
+  profilePictureImage: {
+    height: '100%',
+    width: '100%',
+  },
+  profilePicturePlaceholder: {
+    color: colors.slate400,
+    fontSize: 32,
+    fontWeight: '300',
+  },
+  profilePictureActions: {
+    alignItems: 'flex-start',
+    marginLeft: 14,
+  },
+  profilePictureButton: {
+    backgroundColor: colors.teal,
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  profilePictureButtonText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  removePhotoButton: {
+    marginTop: 8,
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  removePhotoButtonText: {
+    color: colors.red600,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  profilePictureNote: {
+    color: colors.slate500,
+    fontSize: 12,
+    lineHeight: 18,
+    marginTop: 8,
+  },
+  specialtyEntryRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  specialtyInput: {
+    flex: 1,
+  },
+  addSpecialtyButton: {
+    alignItems: 'center',
+    backgroundColor: colors.teal,
+    borderRadius: 999,
+    justifyContent: 'center',
+    marginLeft: 8,
+    minHeight: 44,
+    paddingHorizontal: 16,
+  },
+  addSpecialtyButtonText: {
+    color: colors.white,
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  specialtyTagList: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 8,
+  },
+  specialtyTag: {
+    alignItems: 'center',
+    backgroundColor: colors.paleGreen,
+    borderRadius: 999,
+    flexDirection: 'row',
+    maxWidth: '100%',
+    paddingLeft: 10,
+    paddingRight: 4,
+    paddingVertical: 5,
+  },
+  specialtyTagText: {
+    color: colors.teal,
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  removeSpecialtyButton: {
+    alignItems: 'center',
+    height: 28,
+    justifyContent: 'center',
+    marginLeft: 2,
+    width: 28,
+  },
+  removeSpecialtyButtonText: {
+    color: colors.teal,
+    fontSize: 20,
+    lineHeight: 22,
   },
   termsGroup: {
     marginBottom: 16,

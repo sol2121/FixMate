@@ -1,5 +1,4 @@
-import { useThemedStyles } from '../theme/ThemeContext';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BackHandler,
   Platform,
@@ -10,12 +9,21 @@ import {
   Text,
   View,
 } from 'react-native';
+import type {
+  DemoPaymentSubmission,
+  DemoTransaction,
+} from '../data/demoAdminData';
 import { demoTechnicians } from '../data/demoTechnicians';
-import { demoServiceRequests } from '../data/demoServiceRequests';
+import type { DemoServiceRequest } from '../data/demoServiceRequests';
 
 type PaymentScreenProps = {
-  requestId: string | null;
+  request: DemoServiceRequest | null;
+  existingSuccessfulPayment: DemoTransaction | null;
   onBack: () => void;
+  onCompletePayment: (
+    requestId: string,
+    submission: DemoPaymentSubmission,
+  ) => boolean;
 };
 
 type PaymentMethodId = 'chapa' | 'bank_transfer' | 'cash';
@@ -26,10 +34,14 @@ type PaymentMethod = {
   badge: string;
   icon: string;
 };
-type PaymentOutcome = 'success' | 'cancelled';
+type PaymentOutcome = 'success' | 'cancelled' | 'blocked';
 type PaymentStep = 'method' | 'review' | 'result';
 
 const servicePricesByCategory: Record<string, number> = {
+  'Electric Stove': 1050,
+  'Light Switch': 800,
+  'Power Adapter': 600,
+  'Basic Water and Plumbing': 650,
   Electrical: 800,
   Plumbing: 650,
   'Home Appliances': 1050,
@@ -46,21 +58,21 @@ const paymentMethods: PaymentMethod[] = [
   {
     id: 'chapa',
     name: 'Chapa',
-    description: 'Planned integration · not connected',
+    description: 'Planned integration Â· not connected',
     badge: 'PLANNED',
     icon: 'C',
   },
   {
     id: 'bank_transfer',
     name: 'Bank transfer',
-    description: 'Demo only · no bank details requested',
+    description: 'Demo only Â· no bank details requested',
     badge: 'DEMO ONLY',
-    icon: '▤',
+    icon: 'â–¤',
   },
   {
     id: 'cash',
     name: 'Cash payment',
-    description: 'Demo only · no payment collected',
+    description: 'Demo only Â· no payment collected',
     badge: 'DEMO ONLY',
     icon: 'ETB',
   },
@@ -79,7 +91,6 @@ function SummaryRow({
   value: string;
   emphasized?: boolean;
 }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <View style={[styles.summaryRow, emphasized && styles.totalRow]}>
       <Text
@@ -103,21 +114,25 @@ function SummaryRow({
 }
 
 export default function PaymentScreen({
-  requestId,
+  request,
+  existingSuccessfulPayment,
   onBack,
+  onCompletePayment,
 }: PaymentScreenProps) {
-  const styles = useThemedStyles(baseStyles);
   const [selectedMethod, setSelectedMethod] =
     useState<PaymentMethodId | null>(null);
   const [step, setStep] = useState<PaymentStep>('method');
   const [validationMessage, setValidationMessage] = useState('');
   const [outcome, setOutcome] = useState<PaymentOutcome | null>(null);
   const [demoReference, setDemoReference] = useState('');
+  const nextReferenceNumber = useRef(1);
+  const paymentSubmitted = useRef(false);
 
-  const request = demoServiceRequests.find(({ id }) => id === requestId);
   const technician = request?.technicianId
     ? demoTechnicians.find(({ id }) => id === request.technicianId)
     : undefined;
+  const isPaymentEligible =
+    request?.status === 'Completed' && request.technicianId !== null;
   const servicePrice = request
     ? servicePricesByCategory[request.category]
     : undefined;
@@ -159,12 +174,31 @@ export default function PaymentScreen({
   };
 
   const finishDemoPayment = (paymentOutcome: PaymentOutcome) => {
+    if (
+      paymentOutcome === 'blocked' ||
+      !request ||
+      servicePrice === undefined ||
+      !isPaymentEligible ||
+      paymentSubmitted.current
+    ) {
+      return;
+    }
+
+    paymentSubmitted.current = true;
     const referencePrefix =
       paymentOutcome === 'success' ? 'FM-DEMO-TXN' : 'FM-DEMO-CANCEL';
-    setDemoReference(
-      `${referencePrefix}-${Date.now().toString(36).toUpperCase()}`,
-    );
-    setOutcome(paymentOutcome);
+    const reference = `${referencePrefix}-${Date.now().toString(36).toUpperCase()}-${nextReferenceNumber.current}`;
+    nextReferenceNumber.current += 1;
+    const recorded = onCompletePayment(request.id, {
+      id: reference,
+      serviceAmount: servicePrice,
+      paymentStatus:
+        paymentOutcome === 'success'
+          ? 'Simulated success'
+          : 'Simulated cancellation',
+    });
+    setDemoReference(recorded ? reference : '');
+    setOutcome(recorded ? paymentOutcome : 'blocked');
     setStep('result');
   };
 
@@ -194,13 +228,16 @@ export default function PaymentScreen({
               ]}
             >
               <Text style={styles.backText}>
-                {step === 'review' ? '← Edit payment' : '← Request tracking'}
+                {step === 'review' ? 'â† Edit payment' : 'â† Request tracking'}
               </Text>
             </Pressable>
             <Text style={styles.brand}>Fix-Mate</Text>
           </View>
 
-          {!request || servicePrice === undefined || total === undefined ? (
+          {!request ||
+          !isPaymentEligible ||
+          servicePrice === undefined ||
+          total === undefined ? (
             <View style={styles.missingState}>
               <Text style={styles.missingTitle}>Payment summary unavailable</Text>
               <Text style={styles.missingMessage}>
@@ -220,6 +257,40 @@ export default function PaymentScreen({
                 </Text>
               </Pressable>
             </View>
+          ) : existingSuccessfulPayment && step !== 'result' ? (
+            <View style={styles.resultCard}>
+              <View style={styles.resultIcon}>
+                <Text style={styles.resultIconText}>âœ“</Text>
+              </View>
+              <Text style={styles.resultTitle}>
+                Successful demo payment already recorded
+              </Text>
+              <Text style={styles.resultMessage}>
+                This completed request already has a successful payment in the
+                current app session. A second successful payment is not
+                available.
+              </Text>
+              <View style={styles.referenceBox}>
+                <Text style={styles.referenceLabel}>
+                  Fictional transaction reference
+                </Text>
+                <Text selectable style={styles.referenceValue}>
+                  {existingSuccessfulPayment.id}
+                </Text>
+              </View>
+              <Pressable
+                accessibilityRole="button"
+                onPress={onBack}
+                style={({ pressed }) => [
+                  styles.primaryButton,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  Return to request tracking
+                </Text>
+              </Pressable>
+            </View>
           ) : step === 'result' ? (
             <View style={styles.resultCard}>
               <View
@@ -234,32 +305,40 @@ export default function PaymentScreen({
                     outcome === 'cancelled' && styles.resultIconTextCancelled,
                   ]}
                 >
-                  {outcome === 'success' ? '✓' : '×'}
+                  {outcome === 'success' ? 'âœ“' : 'Ã—'}
                 </Text>
               </View>
               <Text style={styles.resultTitle}>
                 {outcome === 'success'
                   ? 'Demo payment successful'
-                  : 'Demo payment cancelled'}
+                  : outcome === 'cancelled'
+                    ? 'Demo payment cancelled'
+                    : 'Payment not recorded'}
               </Text>
               <Text style={styles.resultMessage}>
                 {outcome === 'success'
-                  ? 'This simulated payment is complete for the demo.'
-                  : 'The simulated payment was cancelled. No payment was made.'}
+                  ? 'This simulated payment result was added to the current app session.'
+                  : outcome === 'cancelled'
+                    ? 'The simulated payment was cancelled. No payment was made.'
+                    : 'This request is no longer eligible or already has a successful demo payment.'}
               </Text>
-              <View style={styles.referenceBox}>
-                <Text style={styles.referenceLabel}>
-                  Fictional {outcome === 'success' ? 'transaction' : 'cancellation'} reference
-                </Text>
-                <Text selectable style={styles.referenceValue}>
-                  {demoReference}
-                </Text>
-              </View>
+              {demoReference !== '' && (
+                <View style={styles.referenceBox}>
+                  <Text style={styles.referenceLabel}>
+                    Fictional{' '}
+                    {outcome === 'success' ? 'transaction' : 'cancellation'}{' '}
+                    reference
+                  </Text>
+                  <Text selectable style={styles.referenceValue}>
+                    {demoReference}
+                  </Text>
+                </View>
+              )}
               <View style={styles.noChargeNotice}>
                 <Text style={styles.noChargeTitle}>No actual payment occurred</Text>
                 <Text style={styles.noChargeText}>
-                  No money was charged, and no transaction was processed or
-                  stored. This reference is fictional.
+                  No money was charged or transferred. The fictional payment
+                  record and reference are kept in memory for this app session.
                 </Text>
               </View>
               <Pressable
@@ -277,7 +356,7 @@ export default function PaymentScreen({
             </View>
           ) : (
             <>
-              <Text style={styles.eyebrow}>PAYMENT · DEMO ONLY</Text>
+              <Text style={styles.eyebrow}>PAYMENT Â· DEMO ONLY</Text>
               <Text style={styles.title}>
                 {step === 'review' ? 'Review payment' : 'Payment'}
               </Text>
@@ -330,7 +409,7 @@ export default function PaymentScreen({
                   value={formatAmount(total)}
                 />
                 <Text style={styles.priceFootnote}>
-                  Example amounts only · displayed in Ethiopian birr (ETB).
+                  Example amounts only Â· displayed in Ethiopian birr (ETB).
                 </Text>
               </View>
 
@@ -495,7 +574,7 @@ const colors = {
   redBackground: '#FEF2F2',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

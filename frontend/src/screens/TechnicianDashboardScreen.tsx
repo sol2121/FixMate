@@ -1,5 +1,4 @@
-import { useThemedStyles } from '../theme/ThemeContext';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Pressable,
   SafeAreaView,
@@ -8,13 +7,25 @@ import {
   Switch,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
-import { demoServiceRequests, type DemoServiceRequest, type DemoServiceRequestStatus } from '../data/demoServiceRequests';
-import { demoTechnicians } from '../data/demoTechnicians';
+import RoleSwitcherBar from '../components/RoleSwitcherBar';
+import StatusPill from '../components/StatusPill';
+import type {
+  DemoServiceRequest,
+  DemoServiceRequestStatus,
+} from '../data/demoServiceRequests';
+import {
+  getDemoTechnicianForCategory,
+  type DemoTechnician,
+} from '../data/demoTechnicians';
+import { colors, radii, typography, type WorkspaceRole } from '../theme/tokens';
 
 type TechnicianDashboardScreenProps = {
+  technicians: DemoTechnician[];
   requests: DemoServiceRequest[];
   onBack: () => void;
+  onSwitchRole?: (role: WorkspaceRole) => void;
   onUpdateRequest: (
     requestId: string,
     status: DemoServiceRequestStatus,
@@ -22,14 +33,14 @@ type TechnicianDashboardScreenProps = {
   ) => void;
 };
 
-const categoryBySpecialty: Record<string, string> = {
-  'Electrical Repair': 'Electrical',
-  Plumbing: 'Plumbing',
-  'Appliance Repair': 'Home Appliances',
-  'Electronics Repair': 'Electronics',
-  'Computer & IT': 'Computer & IT',
-  'Furniture Repair': 'Furniture',
-};
+type JobQueueTab = 'incoming' | 'active' | 'completed';
+
+const workflowStages: Exclude<DemoServiceRequestStatus, 'Cancelled' | 'Rejected'>[] = [
+  'Pending',
+  'Accepted',
+  'In Progress',
+  'Completed',
+];
 
 function formatDate(value: string) {
   const [year, month, day] = value.split('-').map(Number);
@@ -40,195 +51,619 @@ function formatDate(value: string) {
   });
 }
 
+function MiniProgressBar({ status }: { status: DemoServiceRequestStatus }) {
+  if (status === 'Cancelled' || status === 'Rejected') return null;
+  const activeIndex = workflowStages.indexOf(status);
+
+  return (
+    <View style={styles.progressWrap}>
+      <View style={styles.progressTrack}>
+        {workflowStages.map((stage, index) => {
+          const isReached = index <= activeIndex;
+          const isCurrent = index === activeIndex;
+          return (
+            <View key={stage} style={styles.progressStep}>
+              <View
+                style={[
+                  styles.progressBarSegment,
+                  isReached && styles.progressBarSegmentActive,
+                ]}
+              />
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.progressStepLabel,
+                  isCurrent && styles.progressStepLabelCurrent,
+                ]}
+              >
+                {stage}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function StatCard({
   label,
   value,
   icon,
-  accent,
+  accentColor,
+  softBg,
 }: {
   label: string;
   value: number | string;
   icon: string;
-  accent: 'teal' | 'blue' | 'green' | 'amber';
+  accentColor: string;
+  softBg: string;
 }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.statCard}>
-      <View style={[styles.statIcon, styles[`statIcon_${accent}`]]}>
-        <Text
-          style={[
-            styles.statIconText,
-            styles[`statIconText_${accent}`],
-          ]}
-        >
-          {icon}
-        </Text>
+      <View style={[styles.statTopBar, { backgroundColor: accentColor }]} />
+      <View style={styles.statHeader}>
+        <View style={[styles.statIcon, { backgroundColor: softBg }]}>
+          <Text style={[styles.statIconText, { color: accentColor }]}>
+            {icon}
+          </Text>
+        </View>
+        <Text style={styles.statValue}>{value}</Text>
       </View>
-      <Text style={styles.statValue}>{value}</Text>
       <Text style={styles.statLabel}>{label}</Text>
     </View>
   );
 }
 
-function StatusBadge({ status }: { status: DemoServiceRequestStatus }) {
-  const styles = useThemedStyles(baseStyles);
-  const style =
-    status === 'Pending'
-      ? styles.statusPending
-      : status === 'Accepted'
-        ? styles.statusAccepted
-        : status === 'In Progress'
-          ? styles.statusProgress
-          : status === 'Completed'
-            ? styles.statusCompleted
-            : styles.statusCancelled;
-
-  return (
-    <View style={[styles.statusBadge, style]}>
-      <Text style={styles.statusText}>{status}</Text>
-    </View>
-  );
-}
-
 export default function TechnicianDashboardScreen({
+  technicians,
   requests,
   onBack,
+  onSwitchRole,
   onUpdateRequest,
 }: TechnicianDashboardScreenProps) {
-  const styles = useThemedStyles(baseStyles);
+  const { width } = useWindowDimensions();
+  const isWide = width >= 920;
+
   const [selectedTechnicianId, setSelectedTechnicianId] = useState(
-    demoTechnicians.find((technician) => technician.fullName === 'Sara Bekele')
-      ?.id ?? demoTechnicians[0].id,
+    technicians.find((item) => item.fullName === 'Sara Bekele')?.id ??
+      technicians[0].id,
   );
   const [isAvailable, setIsAvailable] = useState(true);
+  const [activeQueue, setActiveQueue] = useState<JobQueueTab>('incoming');
   const [expandedRequestId, setExpandedRequestId] = useState<string | null>(
     null,
   );
+  const [confirmDeclineId, setConfirmDeclineId] = useState<string | null>(null);
+  const [lastAction, setLastAction] = useState<{
+    requestId: string;
+    message: string;
+    previousStatus: DemoServiceRequestStatus;
+    previousTechnicianId: string | null;
+  } | null>(null);
 
   const technician =
-    demoTechnicians.find(({ id }) => id === selectedTechnicianId) ??
-    demoTechnicians[0];
-  const assignedRequests = requests.filter(
-    ({ technicianId }) => technicianId === technician.id,
+    technicians.find(({ id }) => id === selectedTechnicianId) ?? technicians[0];
+
+  const approvedTechnicians = useMemo(
+    () =>
+      technicians.filter(({ approvalStatus }) => approvalStatus === 'Approved'),
+    [technicians],
   );
-  const incomingRequests = requests.filter(
-    (request) =>
-      request.status === 'Pending' &&
-      (request.technicianId === null ||
-        request.technicianId === technician.id) &&
-      categoryBySpecialty[technician.specialty] === request.category,
+
+  const assignedRequests = useMemo(
+    () =>
+      requests.filter(({ technicianId }) => technicianId === technician.id),
+    [requests, technician.id],
   );
-  const visibleRequests = [
-    ...incomingRequests,
-    ...assignedRequests.filter(
-      (request) => request.status !== 'Cancelled',
-    ),
-  ].filter(
-    (request, index, list) =>
-      list.findIndex(({ id }) => id === request.id) === index,
+
+   const incomingRequests = useMemo(
+    () =>
+      requests.filter(
+        (request) =>
+          request.status === 'Pending' &&
+          (
+            request.technicianId === technician.id ||
+            (
+              request.technicianId === null &&
+              getDemoTechnicianForCategory(
+                request.category,
+                approvedTechnicians,
+              )?.id === technician.id
+            )
+          ),
+      ),
+    [approvedTechnicians, requests, technician.id],
   );
+  const activeJobs = useMemo(
+    () =>
+      assignedRequests.filter(
+        ({ status }) => status === 'Accepted' || status === 'In Progress',
+      ),
+    [assignedRequests],
+  );
+
+  const completedJobs = useMemo(
+    () => assignedRequests.filter(({ status }) => status === 'Completed'),
+    [assignedRequests],
+  );
+
+  const displayedRequests =
+    activeQueue === 'incoming'
+      ? incomingRequests
+      : activeQueue === 'active'
+        ? activeJobs
+        : completedJobs;
 
   const handleRequestAction = (
     request: DemoServiceRequest,
-    status: DemoServiceRequestStatus,
+    nextStatus: DemoServiceRequestStatus,
+    actionLabel: string,
   ) => {
+    const previousStatus = request.status;
+    const previousTechnicianId = request.technicianId;
+
     onUpdateRequest(
       request.id,
-      status,
-      status === 'Cancelled' ? null : technician.id,
+      nextStatus,
+      nextStatus === 'Cancelled' ? null : technician.id,
     );
+    setConfirmDeclineId(null);
     setExpandedRequestId(null);
+    setLastAction({
+      requestId: request.id,
+      message: `${request.problemTitle} marked as ${actionLabel}.`,
+      previousStatus,
+      previousTechnicianId,
+    });
   };
 
-  const renderRequest = (request: DemoServiceRequest, isIncoming: boolean) => {
+  const handleUndo = () => {
+    if (!lastAction) return;
+    onUpdateRequest(
+      lastAction.requestId,
+      lastAction.previousStatus,
+      lastAction.previousTechnicianId,
+    );
+    setLastAction(null);
+  };
+
+  const renderRequestCard = (request: DemoServiceRequest) => {
     const isExpanded = expandedRequestId === request.id;
+    const isConfirmingDecline = confirmDeclineId === request.id;
 
     return (
       <View key={request.id} style={styles.requestCard}>
         <View style={styles.requestTop}>
-          <Text style={styles.requestId}>{request.id}</Text>
-          <StatusBadge status={request.status} />
+          <View style={styles.requestTopLeft}>
+            <Text style={styles.requestId}>{request.id}</Text>
+            <View style={styles.categoryChip}>
+              <Text style={styles.categoryChipText}>{request.category}</Text>
+            </View>
+          </View>
+          <StatusPill label={request.status} compact />
         </View>
+
         <Text style={styles.requestTitle}>{request.problemTitle}</Text>
-        <View style={styles.requestMetaRow}>
-          <Text style={styles.requestCategory}>{request.category}</Text>
-          <Text style={styles.requestDate}>
-            Preferred · {formatDate(request.preferredServiceDate)}
+
+        <View style={styles.metaStrip}>
+          <Text style={styles.metaItem}>
+            📍 {request.location || 'Dilla area'}
+          </Text>
+          <Text style={styles.metaItem}>
+            📅 Preferred: {formatDate(request.preferredServiceDate)}
+            {request.preferredTime ? ` · ${request.preferredTime}` : ''}
           </Text>
         </View>
+
+        <MiniProgressBar status={request.status} />
+
         {isExpanded && (
           <View style={styles.requestDetails}>
-            <Text style={styles.detailLabel}>Fictional request details</Text>
+            <Text style={styles.detailLabel}>Customer problem description</Text>
             <Text style={styles.detailText}>{request.description}</Text>
-            <Text style={styles.detailText}>
-              Request date: {formatDate(request.requestDate)}
-            </Text>
-            <Text style={styles.detailText}>
-              Service area: {request.location || 'Not provided'}
+            <Text style={styles.detailMeta}>
+              Submitted on {formatDate(request.requestDate)} · Demo session data
             </Text>
           </View>
         )}
-        <View style={styles.requestActions}>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              setExpandedRequestId(isExpanded ? null : request.id)
-            }
-            style={styles.detailsButton}
-          >
-            <Text style={styles.detailsButtonText}>
-              {isExpanded ? 'Hide details' : 'View details'}
+
+        {isConfirmingDecline ? (
+          <View style={styles.confirmDeclineBox}>
+            <Text style={styles.confirmDeclineText}>
+              Decline this request? You can still undo immediately after.
             </Text>
-          </Pressable>
-          {request.status === 'Pending' && (
-            <>
+            <View style={styles.confirmDeclineActions}>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => handleRequestAction(request, 'Cancelled')}
-                style={styles.declineButton}
+                onPress={() => setConfirmDeclineId(null)}
+                style={({ pressed }) => [
+                  styles.secondaryButton,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.declineButtonText}>Decline</Text>
+                <Text style={styles.secondaryButtonText}>Keep</Text>
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                onPress={() => handleRequestAction(request, 'Accepted')}
-                style={styles.acceptButton}
+                onPress={() =>
+                  handleRequestAction(request, 'Cancelled', 'Declined')
+                }
+                style={({ pressed }) => [
+                  styles.dangerButton,
+                  pressed && styles.pressed,
+                ]}
               >
-                <Text style={styles.acceptButtonText}>Accept</Text>
+                <Text style={styles.dangerButtonText}>Confirm Decline</Text>
               </Pressable>
-            </>
-          )}
-          {request.status === 'Accepted' && !isIncoming && (
+            </View>
+          </View>
+        ) : (
+          <View style={styles.requestActions}>
             <Pressable
               accessibilityRole="button"
-              onPress={() => handleRequestAction(request, 'In Progress')}
-              style={styles.acceptButton}
+              onPress={() =>
+                setExpandedRequestId(isExpanded ? null : request.id)
+              }
+              style={({ pressed }) => [
+                styles.secondaryButton,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={styles.acceptButtonText}>Start job</Text>
+              <Text style={styles.secondaryButtonText}>
+                {isExpanded ? 'Hide details' : 'View details'}
+              </Text>
             </Pressable>
-          )}
-          {request.status === 'In Progress' && !isIncoming && (
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => handleRequestAction(request, 'Completed')}
-              style={styles.acceptButton}
-            >
-              <Text style={styles.acceptButtonText}>Mark complete</Text>
-            </Pressable>
-          )}
-        </View>
+
+            {request.status === 'Pending' && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setConfirmDeclineId(request.id)}
+                  style={({ pressed }) => [
+                    styles.declineOutlineButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.declineOutlineText}>Decline</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() =>
+                    handleRequestAction(request, 'Accepted', 'Accepted')
+                  }
+                  style={({ pressed }) => [
+                    styles.primaryActionButton,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <Text style={styles.primaryActionText}>✓ Accept Job</Text>
+                </Pressable>
+              </>
+            )}
+
+            {request.status === 'Accepted' && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  handleRequestAction(request, 'In Progress', 'In Progress')
+                }
+                style={({ pressed }) => [
+                  styles.primaryActionButton,
+                  { backgroundColor: colors.primary },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.primaryActionText}>⚙ Start Job</Text>
+              </Pressable>
+            )}
+
+            {request.status === 'In Progress' && (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() =>
+                  handleRequestAction(request, 'Completed', 'Completed')
+                }
+                style={({ pressed }) => [
+                  styles.primaryActionButton,
+                  { backgroundColor: colors.greenText },
+                  pressed && styles.pressed,
+                ]}
+              >
+                <Text style={styles.primaryActionText}>★ Mark Complete</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </View>
     );
   };
 
+  const leftColumn = (
+    <View style={[styles.leftColumn, isWide && styles.leftColumnWide]}>
+      <View style={styles.sectionHeaderCompact}>
+        <Text style={styles.sectionTitle}>Active Technician Profile</Text>
+        <Text style={styles.sectionHint}>
+          Switch technician to preview different specialties
+        </Text>
+      </View>
+
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.technicianChoices}
+      >
+        {technicians.map((item) => {
+          const isSelected = item.id === technician.id;
+          return (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              key={item.id}
+              onPress={() => {
+                setSelectedTechnicianId(item.id);
+                setExpandedRequestId(null);
+                setConfirmDeclineId(null);
+              }}
+              style={({ pressed }) => [
+                styles.technicianChoice,
+                isSelected && styles.technicianChoiceSelected,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.technicianChoiceInitials,
+                  isSelected && styles.technicianChoiceInitialsSelected,
+                ]}
+              >
+                {item.initials}
+              </Text>
+              <Text
+                numberOfLines={1}
+                style={[
+                  styles.technicianChoiceName,
+                  isSelected && styles.technicianChoiceNameSelected,
+                ]}
+              >
+                {item.fullName.split(' ')[0]}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <View style={styles.profileCard}>
+        <View style={styles.profileTop}>
+          <View style={styles.avatar}>
+            <Text style={styles.avatarText}>{technician.initials}</Text>
+          </View>
+          <View style={styles.profileInfo}>
+            <Text style={styles.profileName}>{technician.fullName}</Text>
+            <Text style={styles.profileSpecialty}>{technician.specialty}</Text>
+            <Text style={styles.profileLocation}>📍 {technician.location}</Text>
+          </View>
+          <StatusPill label={technician.approvalStatus} compact />
+        </View>
+
+        <View
+          style={[
+            styles.availabilityBanner,
+            isAvailable ? styles.availabilityOnline : styles.availabilityOffline,
+          ]}
+        >
+          <View style={styles.availabilityCopy}>
+            <View style={styles.availabilityTitleRow}>
+              <View
+                style={[
+                  styles.statusDot,
+                  {
+                    backgroundColor: isAvailable
+                      ? colors.teal
+                      : colors.textMuted,
+                  },
+                ]}
+              />
+              <Text style={styles.availabilityTitle}>
+                {isAvailable
+                  ? 'Online · Accepting New Jobs'
+                  : 'Offline · New Requests Paused'}
+              </Text>
+            </View>
+            <Text style={styles.availabilitySub}>
+              Display toggle for this session preview
+            </Text>
+          </View>
+          <Switch
+            accessibilityLabel="Toggle availability status"
+            onValueChange={setIsAvailable}
+            thumbColor={colors.white}
+            trackColor={{ false: colors.borderStrong, true: '#5EEAD4' }}
+            value={isAvailable}
+          />
+        </View>
+      </View>
+
+      <View style={styles.statsGrid}>
+        <StatCard
+          accentColor={colors.amberText}
+          softBg={colors.amberBg}
+          icon="⏳"
+          label="New Requests"
+          value={incomingRequests.length}
+        />
+        <StatCard
+          accentColor={colors.primary}
+          softBg={colors.primarySoft}
+          icon="⚙"
+          label="Active Jobs"
+          value={activeJobs.length}
+        />
+        <StatCard
+          accentColor={colors.greenText}
+          softBg={colors.greenBg}
+          icon="✓"
+          label="Completed"
+          value={completedJobs.length}
+        />
+        <StatCard
+          accentColor={colors.teal}
+          softBg={colors.tealSoft}
+          icon="★"
+          label="Demo Rating"
+          value={`${technician.rating} / 5`}
+        />
+      </View>
+    </View>
+  );
+
+  const rightColumn = (
+    <View style={[styles.rightColumn, isWide && styles.rightColumnWide]}>
+      <View style={styles.queueHeader}>
+        <View>
+          <Text style={styles.sectionTitle}>Job Queue</Text>
+          <Text style={styles.sectionHint}>
+            Follow each request from acceptance to completion
+          </Text>
+        </View>
+      </View>
+
+      <View style={styles.segmentedTabs} accessibilityRole="tablist">
+        {(
+          [
+            {
+              key: 'incoming',
+              label: 'New Requests',
+              count: incomingRequests.length,
+            },
+            { key: 'active', label: 'Active Jobs', count: activeJobs.length },
+            {
+              key: 'completed',
+              label: 'Completed',
+              count: completedJobs.length,
+            },
+          ] as { key: JobQueueTab; label: string; count: number }[]
+        ).map((tab) => {
+          const isSelected = activeQueue === tab.key;
+          return (
+            <Pressable
+              key={tab.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isSelected }}
+              onPress={() => setActiveQueue(tab.key)}
+              style={({ pressed }) => [
+                styles.segmentTab,
+                isSelected && styles.segmentTabSelected,
+                pressed && styles.pressed,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.segmentTabText,
+                  isSelected && styles.segmentTabTextSelected,
+                ]}
+              >
+                {tab.label}
+              </Text>
+              <View
+                style={[
+                  styles.tabBadge,
+                  isSelected && styles.tabBadgeSelected,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.tabBadgeText,
+                    isSelected && styles.tabBadgeTextSelected,
+                  ]}
+                >
+                  {tab.count}
+                </Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {lastAction && (
+        <View accessibilityLiveRegion="polite" style={styles.toastBanner}>
+          <Text style={styles.toastText}>{lastAction.message}</Text>
+          <View style={styles.toastActions}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={handleUndo}
+              style={styles.undoButton}
+            >
+              <Text style={styles.undoButtonText}>Undo</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Dismiss notification"
+              onPress={() => setLastAction(null)}
+              style={styles.dismissToastButton}
+            >
+              <Text style={styles.dismissToastText}>✕</Text>
+            </Pressable>
+          </View>
+        </View>
+      )}
+
+      {displayedRequests.length > 0 ? (
+        displayedRequests.map(renderRequestCard)
+      ) : (
+        <View style={styles.emptyCard}>
+          <Text style={styles.emptyIcon}>
+            {activeQueue === 'incoming'
+              ? '📥'
+              : activeQueue === 'active'
+                ? '🧰'
+                : '✅'}
+          </Text>
+          <Text style={styles.emptyTitle}>
+            {activeQueue === 'incoming'
+              ? 'No new requests right now'
+              : activeQueue === 'active'
+                ? 'No active jobs in progress'
+                : 'No completed jobs yet'}
+          </Text>
+          <Text style={styles.emptyText}>
+            {activeQueue === 'incoming'
+              ? `New customer requests matching ${technician.specialty} will appear here.`
+              : activeQueue === 'active'
+                ? 'Accept a request from New Requests to start tracking your work.'
+                : 'Jobs you mark complete during this session will appear here.'}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+
   return (
     <SafeAreaView style={styles.safeArea}>
+      <RoleSwitcherBar
+        currentRole="technician"
+        onSelectRole={(role) => {
+          if (onSwitchRole) {
+            onSwitchRole(role);
+          } else if (role === 'customer') {
+            onBack();
+          }
+        }}
+      />
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.container}>
-          <View style={styles.header}>
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={styles.eyebrow}>TECHNICIAN WORKSPACE</Text>
+              <Text style={styles.title}>Technician Dashboard</Text>
+              <Text style={styles.subtitle}>
+                Manage availability, accept local repair jobs, and update live
+                progress.
+              </Text>
+            </View>
             <Pressable
               accessibilityRole="button"
               onPress={onBack}
@@ -237,235 +672,18 @@ export default function TechnicianDashboardScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.backButtonText}>← Return to welcome page</Text>
-            </Pressable>
-            <View style={styles.roleBadge}>
-              <Text style={styles.roleBadgeText}>TECHNICIAN DEMO</Text>
-            </View>
-          </View>
-
-          <Text style={styles.eyebrow}>FIXMATE · TECHNICIAN SPACE</Text>
-          <Text style={styles.title}>Technician Dashboard</Text>
-          <Text style={styles.subtitle}>
-            Review sample service requests and manage your demo workload.
-          </Text>
-
-          <View style={styles.disclaimer}>
-            <Text style={styles.disclaimerTitle}>
-              Fictional demonstration dashboard
-            </Text>
-            <Text style={styles.disclaimerText}>
-              All profiles, requests, ratings and activity are sample data.
-              Changes remain temporary in this frontend only. No technician or
-              customer is notified and no database is updated.
-            </Text>
-          </View>
-
-          <Text style={styles.sectionTitle}>Choose demo technician</Text>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.technicianChoices}
-          >
-            {demoTechnicians.map((item) => {
-              const isSelected = item.id === technician.id;
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: isSelected }}
-                  key={item.id}
-                  onPress={() => {
-                    setSelectedTechnicianId(item.id);
-                    setExpandedRequestId(null);
-                  }}
-                  style={[
-                    styles.technicianChoice,
-                    isSelected && styles.technicianChoiceSelected,
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.technicianChoiceInitials,
-                      isSelected && styles.technicianChoiceInitialsSelected,
-                    ]}
-                  >
-                    {item.initials}
-                  </Text>
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.technicianChoiceName,
-                      isSelected && styles.technicianChoiceNameSelected,
-                    ]}
-                  >
-                    {item.fullName.split(' ')[0]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-
-          <View style={styles.profileCard}>
-            <View style={styles.profileTop}>
-              <View style={styles.avatar}>
-                <Text style={styles.avatarText}>{technician.initials}</Text>
-              </View>
-              <View style={styles.profileInfo}>
-                <Text style={styles.profileName}>{technician.fullName}</Text>
-                <Text style={styles.profileSpecialty}>
-                  {technician.specialty}
-                </Text>
-                <Text style={styles.profileLocation}>{technician.location}</Text>
-              </View>
-              <View style={styles.demoPill}>
-                <Text style={styles.demoPillText}>DEMO</Text>
-              </View>
-            </View>
-            <View style={styles.profileBottom}>
-              <View style={styles.ratingBlock}>
-                <Text style={styles.ratingValue}>★ {technician.rating}</Text>
-                <Text style={styles.ratingLabel}>
-                  fictional · {technician.reviewCount} reviews
-                </Text>
-              </View>
-              <View style={styles.availability}>
-                <View style={styles.availabilityCopy}>
-                  <Text style={styles.availabilityTitle}>Availability</Text>
-                  <Text
-                    style={[
-                      styles.availabilityValue,
-                      !isAvailable && styles.availabilityValueOff,
-                    ]}
-                  >
-                    {isAvailable ? 'Available' : 'Unavailable'}
-                  </Text>
-                </View>
-                <Switch
-                  accessibilityLabel="Toggle demo availability"
-                  onValueChange={setIsAvailable}
-                  thumbColor="#FFFFFF"
-                  trackColor={{ false: '#CBD5E1', true: '#74C9B4' }}
-                  value={isAvailable}
-                />
-              </View>
-            </View>
-            <Text style={styles.temporaryHint}>
-              Availability toggle is for display only.
-            </Text>
-          </View>
-
-          <Text style={styles.sectionTitle}>Fictional overview</Text>
-          <View style={styles.statsGrid}>
-            <StatCard
-              accent="teal"
-              icon="▤"
-              label="Total assigned jobs"
-              value={assignedRequests.length}
-            />
-            <StatCard
-              accent="amber"
-              icon="◷"
-              label="Pending requests"
-              value={
-                assignedRequests.filter(({ status }) => status === 'Pending')
-                  .length + incomingRequests.length
-              }
-            />
-            <StatCard
-              accent="blue"
-              icon="✓"
-              label="Accepted jobs"
-              value={
-                assignedRequests.filter(({ status }) => status === 'Accepted')
-                  .length
-              }
-            />
-            <StatCard
-              accent="amber"
-              icon="↻"
-              label="In progress"
-              value={
-                assignedRequests.filter(({ status }) => status === 'In Progress')
-                  .length
-              }
-            />
-            <StatCard
-              accent="green"
-              icon="★"
-              label="Completed jobs"
-              value={
-                assignedRequests.filter(({ status }) => status === 'Completed')
-                  .length
-              }
-            />
-            <StatCard
-              accent="blue"
-              icon="☆"
-              label="Demo rating"
-              value={`${technician.rating} / 5`}
-            />
-          </View>
-
-          <View style={styles.sectionHeading}>
-            <View>
-              <Text style={styles.sectionTitle}>Incoming requests</Text>
-              <Text style={styles.sectionHint}>
-                Unassigned samples matching this demo specialty
-              </Text>
-            </View>
-            <View style={styles.countBadge}>
-              <Text style={styles.countBadgeText}>
-                {incomingRequests.length}
-              </Text>
-            </View>
-          </View>
-          {incomingRequests.length ? (
-            incomingRequests.map((request) => renderRequest(request, true))
-          ) : (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>No incoming sample requests</Text>
-              <Text style={styles.emptyText}>
-                There are no pending demo requests in this technician’s
-                specialty right now.
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.sectionHeading}>
-            <View>
-              <Text style={styles.sectionTitle}>Recent service requests</Text>
-              <Text style={styles.sectionHint}>
-                Assigned requests and available incoming demos
-              </Text>
-            </View>
-          </View>
-          {visibleRequests.length ? (
-            visibleRequests.map((request) =>
-              renderRequest(request, incomingRequests.some(({ id }) => id === request.id)),
-            )
-          ) : (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>No recent sample requests</Text>
-              <Text style={styles.emptyText}>
-                Assigned demo requests will appear here.
-              </Text>
-            </View>
-          )}
-
-          <View style={styles.quickLinks}>
-            <Text style={styles.quickLinksTitle}>Quick navigation</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={onBack}
-              style={styles.quickLink}
-            >
-              <Text style={styles.quickLinkText}>Return to welcome page to switch roles</Text>
-              <Text style={styles.quickLinkArrow}>→</Text>
+              <Text style={styles.backButtonText}>← Customer Home</Text>
             </Pressable>
           </View>
+
+          <View style={isWide ? styles.twoColumnLayout : styles.stackLayout}>
+            {leftColumn}
+            {rightColumn}
+          </View>
+
           <Text style={styles.footer}>
-            Technician and customer experiences are separate demos. No live
-            service operations are available.
+            Session-only demo · Customer requests created in this session
+            appear in real time when matched to this specialty.
           </Text>
         </View>
       </ScrollView>
@@ -473,528 +691,596 @@ export default function TechnicianDashboardScreen({
   );
 }
 
-const colors = {
-  background: '#FAF8FF',
-  navy: '#173B57',
-  teal: '#007B67',
-  white: '#FFFFFF',
-  border: '#E2E8F0',
-  paleLavender: '#E8EAFE',
-  paleTeal: '#E8F6F2',
-  slate100: '#F1F5F9',
-  slate400: '#94A3B8',
-  slate500: '#64748B',
-  slate600: '#475569',
-  amber: '#9A5B13',
-  red: '#B42318',
-} as const;
-
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
-    backgroundColor: colors.background,
+    backgroundColor: colors.bg,
     flex: 1,
   },
   scrollContent: {
     alignItems: 'center',
     flexGrow: 1,
-    paddingBottom: 32,
-    paddingHorizontal: 20,
+    paddingBottom: 36,
+    paddingHorizontal: 18,
   },
   container: {
-    maxWidth: 760,
-    paddingTop: 16,
+    maxWidth: 1160,
+    paddingTop: 18,
     width: '100%',
   },
-  header: {
-    alignItems: 'center',
+  headerRow: {
+    alignItems: 'flex-start',
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
     justifyContent: 'space-between',
-    marginBottom: 23,
-  },
-  backButton: {
-    borderRadius: 9,
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-  },
-  backButtonText: {
-    color: colors.navy,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  roleBadge: {
-    backgroundColor: colors.paleLavender,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 7,
-  },
-  roleBadgeText: {
-    color: colors.navy,
-    fontSize: 9,
-    fontWeight: '800',
-    letterSpacing: 0.4,
+    marginBottom: 20,
   },
   eyebrow: {
     color: colors.teal,
-    fontSize: 10,
+    fontSize: typography.eyebrow,
     fontWeight: '800',
     letterSpacing: 1,
   },
   title: {
     color: colors.navy,
-    fontSize: 27,
+    fontSize: typography.pageTitle,
     fontWeight: '800',
-    marginTop: 5,
+    letterSpacing: -0.5,
+    marginTop: 4,
   },
   subtitle: {
-    color: colors.slate600,
-    fontSize: 13,
+    color: colors.textSecondary,
+    fontSize: typography.bodySmall,
     lineHeight: 20,
-    marginTop: 5,
-  },
-  disclaimer: {
-    backgroundColor: colors.paleLavender,
-    borderRadius: 13,
-    marginTop: 15,
-    padding: 13,
-  },
-  disclaimerTitle: {
-    color: colors.navy,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  disclaimerText: {
-    color: colors.slate600,
-    fontSize: 11,
-    lineHeight: 17,
     marginTop: 4,
+  },
+  backButton: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 42,
+    paddingHorizontal: 14,
+  },
+  backButtonText: {
+    color: colors.navy,
+    fontSize: typography.bodySmall,
+    fontWeight: '700',
+  },
+  twoColumnLayout: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 24,
+  },
+  stackLayout: {
+    flexDirection: 'column',
+    gap: 20,
+  },
+  leftColumn: {
+    width: '100%',
+  },
+  leftColumnWide: {
+    flex: 0.9,
+    maxWidth: 420,
+  },
+  rightColumn: {
+    width: '100%',
+  },
+  rightColumnWide: {
+    flex: 1.3,
+  },
+  sectionHeaderCompact: {
+    marginBottom: 8,
   },
   sectionTitle: {
     color: colors.navy,
-    fontSize: 15,
+    fontSize: typography.cardTitle,
     fontWeight: '800',
-    marginTop: 18,
+  },
+  sectionHint: {
+    color: colors.textSecondary,
+    fontSize: typography.caption,
+    lineHeight: 18,
+    marginTop: 2,
   },
   technicianChoices: {
     gap: 8,
-    paddingBottom: 2,
-    paddingTop: 10,
+    paddingBottom: 4,
   },
   technicianChoice: {
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: 12,
+    borderRadius: radii.md,
     borderWidth: 1,
     justifyContent: 'center',
-    minWidth: 78,
-    paddingHorizontal: 10,
-    paddingVertical: 9,
+    minHeight: 54,
+    minWidth: 84,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
   },
   technicianChoiceSelected: {
-    backgroundColor: colors.paleTeal,
+    backgroundColor: colors.tealSoft,
     borderColor: colors.teal,
+    borderWidth: 1.5,
   },
   technicianChoiceInitials: {
-    color: colors.slate600,
-    fontSize: 12,
+    color: colors.textSecondary,
+    fontSize: typography.bodySmall,
     fontWeight: '800',
   },
   technicianChoiceInitialsSelected: {
     color: colors.teal,
   },
   technicianChoiceName: {
-    color: colors.slate600,
-    fontSize: 10,
+    color: colors.textSecondary,
+    fontSize: typography.caption,
     fontWeight: '600',
-    marginTop: 3,
-    maxWidth: 68,
+    marginTop: 2,
   },
   technicianChoiceNameSelected: {
     color: colors.navy,
     fontWeight: '800',
   },
   profileCard: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: 16,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    marginTop: 13,
-    padding: 14,
+    marginTop: 12,
+    padding: 16,
   },
   profileTop: {
     alignItems: 'center',
     flexDirection: 'row',
+    gap: 12,
   },
   avatar: {
     alignItems: 'center',
-    backgroundColor: colors.paleTeal,
-    borderRadius: 27,
-    height: 54,
+    backgroundColor: colors.tealSoft,
+    borderRadius: 28,
+    height: 56,
     justifyContent: 'center',
-    width: 54,
+    width: 56,
   },
   avatarText: {
     color: colors.teal,
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '800',
   },
   profileInfo: {
     flex: 1,
-    marginLeft: 11,
   },
   profileName: {
     color: colors.navy,
-    fontSize: 15,
+    fontSize: typography.subtitle,
     fontWeight: '800',
   },
   profileSpecialty: {
     color: colors.teal,
-    fontSize: 11,
+    fontSize: typography.bodySmall,
     fontWeight: '700',
     marginTop: 2,
   },
   profileLocation: {
-    color: colors.slate500,
-    fontSize: 9,
-    marginTop: 4,
+    color: colors.textSecondary,
+    fontSize: typography.caption,
+    marginTop: 3,
   },
-  demoPill: {
-    backgroundColor: colors.paleLavender,
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  demoPillText: {
-    color: colors.navy,
-    fontSize: 8,
-    fontWeight: '800',
-  },
-  profileBottom: {
+  availabilityBanner: {
     alignItems: 'center',
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
+    borderRadius: radii.md,
+    borderWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 13,
-    paddingTop: 12,
+    marginTop: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
-  ratingBlock: {
-    flex: 1,
+  availabilityOnline: {
+    backgroundColor: colors.tealSoft,
+    borderColor: colors.tealBorder,
   },
-  ratingValue: {
-    color: colors.amber,
-    fontSize: 15,
-    fontWeight: '800',
-  },
-  ratingLabel: {
-    color: colors.slate500,
-    fontSize: 9,
-    marginTop: 3,
-  },
-  availability: {
-    alignItems: 'center',
-    flexDirection: 'row',
+  availabilityOffline: {
+    backgroundColor: colors.surfaceSubtle,
+    borderColor: colors.border,
   },
   availabilityCopy: {
-    alignItems: 'flex-end',
-    marginRight: 7,
+    flex: 1,
+    paddingRight: 10,
+  },
+  availabilityTitleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  statusDot: {
+    borderRadius: 5,
+    height: 9,
+    width: 9,
   },
   availabilityTitle: {
-    color: colors.slate500,
-    fontSize: 9,
-  },
-  availabilityValue: {
-    color: colors.teal,
-    fontSize: 11,
+    color: colors.navy,
+    fontSize: typography.bodySmall,
     fontWeight: '800',
+  },
+  availabilitySub: {
+    color: colors.textSecondary,
+    fontSize: typography.caption,
     marginTop: 3,
-  },
-  availabilityValueOff: {
-    color: colors.slate500,
-  },
-  temporaryHint: {
-    color: colors.slate500,
-    fontSize: 9,
-    marginTop: 7,
-    textAlign: 'right',
   },
   statsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 9,
-    marginTop: 10,
+    gap: 10,
+    marginTop: 14,
   },
   statCard: {
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: 13,
+    borderRadius: radii.md,
     borderWidth: 1,
-    flexBasis: '31%',
+    flexBasis: '47%',
     flexGrow: 1,
-    minWidth: 128,
-    padding: 11,
+    overflow: 'hidden',
+    padding: 14,
   },
-  statIcon: {
-    alignItems: 'center',
-    borderRadius: 9,
-    height: 29,
-    justifyContent: 'center',
-    width: 29,
+  statTopBar: {
+    height: 3,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: 0,
   },
-  statIcon_teal: {
-    backgroundColor: colors.paleTeal,
-  },
-  statIcon_blue: {
-    backgroundColor: colors.paleLavender,
-  },
-  statIcon_green: {
-    backgroundColor: '#DCFCE7',
-  },
-  statIcon_amber: {
-    backgroundColor: '#FFF7ED',
-  },
-  statIconText: {
-    fontSize: 14,
-    fontWeight: '800',
-  },
-  statIconText_teal: {
-    color: colors.teal,
-  },
-  statIconText_blue: {
-    color: colors.navy,
-  },
-  statIconText_green: {
-    color: '#166534',
-  },
-  statIconText_amber: {
-    color: colors.amber,
-  },
-  statValue: {
-    color: colors.navy,
-    fontSize: 20,
-    fontWeight: '800',
-    marginTop: 9,
-  },
-  statLabel: {
-    color: colors.slate500,
-    fontSize: 10,
-    lineHeight: 14,
-    marginTop: 2,
-  },
-  sectionHeading: {
+  statHeader: {
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 18,
   },
-  sectionHint: {
-    color: colors.slate500,
-    fontSize: 10,
-    lineHeight: 15,
-    marginTop: 3,
-  },
-  countBadge: {
+  statIcon: {
     alignItems: 'center',
-    backgroundColor: colors.paleTeal,
-    borderRadius: 999,
-    height: 27,
+    borderRadius: radii.sm,
+    height: 32,
     justifyContent: 'center',
-    minWidth: 27,
-    paddingHorizontal: 8,
+    width: 32,
   },
-  countBadgeText: {
-    color: colors.teal,
-    fontSize: 11,
+  statIconText: {
+    fontSize: 15,
     fontWeight: '800',
   },
-  requestCard: {
-    backgroundColor: colors.white,
+  statValue: {
+    color: colors.navy,
+    fontSize: 22,
+    fontWeight: '800',
+  },
+  statLabel: {
+    color: colors.textSecondary,
+    fontSize: typography.caption,
+    fontWeight: '700',
+    marginTop: 8,
+  },
+  queueHeader: {
+    marginBottom: 12,
+  },
+  segmentedTabs: {
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radii.md,
+    flexDirection: 'row',
+    gap: 4,
+    padding: 4,
+  },
+  segmentTab: {
+    alignItems: 'center',
+    borderRadius: radii.sm,
+    flex: 1,
+    flexDirection: 'row',
+    gap: 6,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  segmentTabSelected: {
+    backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: 14,
     borderWidth: 1,
-    marginTop: 10,
-    padding: 13,
+  },
+  segmentTabText: {
+    color: colors.textSecondary,
+    fontSize: typography.bodySmall,
+    fontWeight: '600',
+  },
+  segmentTabTextSelected: {
+    color: colors.navy,
+    fontWeight: '800',
+  },
+  tabBadge: {
+    alignItems: 'center',
+    backgroundColor: colors.border,
+    borderRadius: radii.pill,
+    justifyContent: 'center',
+    minWidth: 22,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+  },
+  tabBadgeSelected: {
+    backgroundColor: colors.tealSoft,
+  },
+  tabBadgeText: {
+    color: colors.textSecondary,
+    fontSize: typography.caption,
+    fontWeight: '800',
+  },
+  tabBadgeTextSelected: {
+    color: colors.teal,
+  },
+  toastBanner: {
+    alignItems: 'center',
+    backgroundColor: colors.navy,
+    borderRadius: radii.md,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  toastText: {
+    color: colors.white,
+    flex: 1,
+    fontSize: typography.bodySmall,
+    fontWeight: '600',
+  },
+  toastActions: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+  },
+  undoButton: {
+    backgroundColor: colors.teal,
+    borderRadius: radii.sm,
+    minHeight: 34,
+    justifyContent: 'center',
+    paddingHorizontal: 12,
+  },
+  undoButtonText: {
+    color: colors.white,
+    fontSize: typography.caption,
+    fontWeight: '800',
+  },
+  dismissToastButton: {
+    alignItems: 'center',
+    height: 34,
+    justifyContent: 'center',
+    width: 34,
+  },
+  dismissToastText: {
+    color: colors.white,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  requestCard: {
+    backgroundColor: colors.surface,
+    borderColor: colors.border,
+    borderRadius: radii.lg,
+    borderWidth: 1,
+    marginTop: 12,
+    padding: 16,
   },
   requestTop: {
     alignItems: 'center',
     flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
     justifyContent: 'space-between',
   },
-  requestId: {
-    color: colors.slate500,
-    fontSize: 9,
-    fontWeight: '700',
-  },
-  statusBadge: {
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 5,
-  },
-  statusPending: {
-    backgroundColor: '#FFF7ED',
-  },
-  statusAccepted: {
-    backgroundColor: colors.paleTeal,
-  },
-  statusProgress: {
-    backgroundColor: colors.paleLavender,
-  },
-  statusCompleted: {
-    backgroundColor: '#DCFCE7',
-  },
-  statusCancelled: {
-    backgroundColor: '#FEF2F2',
-  },
-  statusText: {
-    color: colors.navy,
-    fontSize: 9,
-    fontWeight: '800',
-  },
-  requestTitle: {
-    color: colors.navy,
-    fontSize: 14,
-    fontWeight: '800',
-    lineHeight: 19,
-    marginTop: 8,
-  },
-  requestMetaRow: {
+  requestTopLeft: {
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    marginTop: 5,
+    gap: 8,
   },
-  requestCategory: {
-    color: colors.teal,
-    fontSize: 10,
+  requestId: {
+    color: colors.textMuted,
+    fontSize: typography.caption,
     fontWeight: '700',
   },
-  requestDate: {
-    color: colors.slate500,
-    fontSize: 9,
-    marginTop: 3,
+  categoryChip: {
+    backgroundColor: colors.tealSoft,
+    borderRadius: radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
+  categoryChipText: {
+    color: colors.teal,
+    fontSize: typography.caption,
+    fontWeight: '700',
+  },
+  requestTitle: {
+    color: colors.navy,
+    fontSize: typography.cardTitle,
+    fontWeight: '800',
+    lineHeight: 23,
+    marginTop: 10,
+  },
+  metaStrip: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 14,
+    marginTop: 8,
+  },
+  metaItem: {
+    color: colors.textSecondary,
+    fontSize: typography.bodySmall,
+  },
+  progressWrap: {
+    marginTop: 14,
+  },
+  progressTrack: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  progressStep: {
+    flex: 1,
+  },
+  progressBarSegment: {
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: 4,
+    height: 5,
+    width: '100%',
+  },
+  progressBarSegmentActive: {
+    backgroundColor: colors.teal,
+  },
+  progressStepLabel: {
+    color: colors.textMuted,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+  progressStepLabelCurrent: {
+    color: colors.navy,
+    fontWeight: '800',
   },
   requestDetails: {
-    backgroundColor: colors.slate100,
-    borderRadius: 10,
-    marginTop: 11,
-    padding: 10,
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radii.md,
+    marginTop: 12,
+    padding: 12,
   },
   detailLabel: {
     color: colors.navy,
-    fontSize: 10,
+    fontSize: typography.caption,
     fontWeight: '800',
-    marginBottom: 5,
+    marginBottom: 4,
   },
   detailText: {
-    color: colors.slate600,
-    fontSize: 10,
-    lineHeight: 16,
-    marginTop: 3,
+    color: colors.text,
+    fontSize: typography.bodySmall,
+    lineHeight: 20,
+  },
+  detailMeta: {
+    color: colors.textSecondary,
+    fontSize: typography.caption,
+    marginTop: 6,
+  },
+  confirmDeclineBox: {
+    backgroundColor: colors.redBg,
+    borderColor: colors.redBorder,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    marginTop: 14,
+    padding: 12,
+  },
+  confirmDeclineText: {
+    color: colors.redText,
+    fontSize: typography.bodySmall,
+    fontWeight: '700',
+  },
+  confirmDeclineActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
   },
   requestActions: {
     alignItems: 'center',
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 7,
-    marginTop: 12,
+    gap: 8,
+    marginTop: 14,
   },
-  detailsButton: {
-    backgroundColor: colors.slate100,
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+  secondaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceSubtle,
+    borderRadius: radii.md,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
-  detailsButtonText: {
+  secondaryButtonText: {
     color: colors.navy,
-    fontSize: 10,
+    fontSize: typography.bodySmall,
     fontWeight: '700',
   },
-  declineButton: {
-    backgroundColor: '#FEF2F2',
-    borderRadius: 9,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
+  declineOutlineButton: {
+    alignItems: 'center',
+    backgroundColor: colors.redBg,
+    borderColor: colors.redBorder,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
-  declineButtonText: {
-    color: colors.red,
-    fontSize: 10,
+  declineOutlineText: {
+    color: colors.redText,
+    fontSize: typography.bodySmall,
     fontWeight: '700',
   },
-  acceptButton: {
-    backgroundColor: colors.teal,
-    borderRadius: 9,
-    paddingHorizontal: 11,
-    paddingVertical: 8,
+  dangerButton: {
+    alignItems: 'center',
+    backgroundColor: colors.redText,
+    borderRadius: radii.md,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 14,
   },
-  acceptButtonText: {
+  dangerButtonText: {
     color: colors.white,
-    fontSize: 10,
+    fontSize: typography.bodySmall,
     fontWeight: '700',
+  },
+  primaryActionButton: {
+    alignItems: 'center',
+    backgroundColor: colors.teal,
+    borderRadius: radii.md,
+    flexGrow: 1,
+    justifyContent: 'center',
+    minHeight: 46,
+    paddingHorizontal: 16,
+  },
+  primaryActionText: {
+    color: colors.white,
+    fontSize: typography.bodySmall,
+    fontWeight: '800',
   },
   emptyCard: {
     alignItems: 'center',
-    backgroundColor: colors.white,
+    backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderRadius: 13,
+    borderRadius: radii.lg,
     borderWidth: 1,
-    marginTop: 10,
-    padding: 18,
+    marginTop: 12,
+    padding: 28,
+  },
+  emptyIcon: {
+    fontSize: 32,
+    marginBottom: 8,
   },
   emptyTitle: {
     color: colors.navy,
-    fontSize: 12,
+    fontSize: typography.subtitle,
     fontWeight: '800',
     textAlign: 'center',
   },
   emptyText: {
-    color: colors.slate500,
-    fontSize: 10,
-    lineHeight: 16,
-    marginTop: 5,
+    color: colors.textSecondary,
+    fontSize: typography.bodySmall,
+    lineHeight: 20,
+    marginTop: 6,
+    maxWidth: 360,
     textAlign: 'center',
   },
-  quickLinks: {
-    backgroundColor: colors.white,
-    borderColor: colors.border,
-    borderRadius: 14,
-    borderWidth: 1,
-    marginTop: 17,
-    paddingHorizontal: 13,
-    paddingTop: 12,
-  },
-  quickLinksTitle: {
-    color: colors.navy,
-    fontSize: 12,
-    fontWeight: '800',
-  },
-  quickLink: {
-    alignItems: 'center',
-    borderTopColor: colors.border,
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 9,
-    paddingVertical: 12,
-  },
-  quickLinkText: {
-    color: colors.slate600,
-    fontSize: 11,
-    fontWeight: '600',
-  },
-  quickLinkArrow: {
-    color: colors.teal,
-    fontSize: 16,
-    fontWeight: '800',
-  },
   footer: {
-    color: colors.slate500,
-    fontSize: 9,
-    lineHeight: 14,
-    marginTop: 12,
+    color: colors.textMuted,
+    fontSize: typography.caption,
+    lineHeight: 18,
+    marginTop: 24,
     textAlign: 'center',
   },
   pressed: {
-    opacity: 0.75,
+    opacity: 0.78,
   },
 });

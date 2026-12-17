@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useEffect, useState } from 'react';
 import type { KeyboardTypeOptions } from 'react-native';
 import {
@@ -13,12 +12,20 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { demoTechnicians } from '../data/demoTechnicians';
+import {
+  getDemoCategoryForTechnician,
+  getDemoTechnicianForCategory,
+  type DemoTechnician,
+} from '../data/demoTechnicians';
 import { repairCategories } from '../data/repairCategories';
+import type { NewDemoServiceRequest } from '../data/demoServiceRequests';
 
 type ServiceRequestScreenProps = {
+  technicians: DemoTechnician[];
   selectedTechnicianId: string | null;
   onBack: () => void;
+  onSubmit: (request: NewDemoServiceRequest) => string;
+  onViewRequests: () => void;
 };
 
 type RequestDraft = {
@@ -70,7 +77,6 @@ function FormLabel({
   title: string;
   required?: boolean;
 }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <Text style={styles.fieldLabel}>
       {title}
@@ -80,7 +86,6 @@ function FormLabel({
 }
 
 function SummaryRow({ label, value }: { label: string; value: string }) {
-  const styles = useThemedStyles(baseStyles);
   return (
     <View style={styles.summaryRow}>
       <Text style={styles.summaryLabel}>{label}</Text>
@@ -90,21 +95,35 @@ function SummaryRow({ label, value }: { label: string; value: string }) {
 }
 
 export default function ServiceRequestScreen({
+  technicians,
   selectedTechnicianId,
   onBack,
+  onSubmit,
+  onViewRequests,
 }: ServiceRequestScreenProps) {
-  const styles = useThemedStyles(baseStyles);
+  const approvedTechnicians = technicians.filter(
+    ({ approvalStatus }) => approvalStatus === 'Approved',
+  );
+  const selectableTechnicians = repairCategories.flatMap(({ title }) => {
+    const technician = getDemoTechnicianForCategory(title, approvedTechnicians);
+    return technician ? [technician] : [];
+  });
   const [step, setStep] = useState<RequestStep>('form');
+  const [createdRequestId, setCreatedRequestId] = useState<string | null>(null);
   const [technicianOptionsVisible, setTechnicianOptionsVisible] =
     useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [draft, setDraft] = useState<RequestDraft>(() => ({
-    technicianId: demoTechnicians.some(
+    technicianId: selectableTechnicians.some(
       ({ id }) => id === selectedTechnicianId,
     )
       ? selectedTechnicianId
       : null,
-    category: '',
+    category:
+      getDemoCategoryForTechnician(
+        selectedTechnicianId,
+        selectableTechnicians,
+      ) ?? '',
     problemTitle: '',
     problemDescription: '',
     preferredDate: '',
@@ -113,7 +132,16 @@ export default function ServiceRequestScreen({
     additionalNotes: '',
   }));
 
-  const selectedTechnician = demoTechnicians.find(
+  const techniciansForSelectedCategory = draft.category
+    ? selectableTechnicians.filter(
+        (technician) =>
+          getDemoCategoryForTechnician(
+            technician.id,
+            selectableTechnicians,
+          ) === draft.category,
+      )
+    : selectableTechnicians;
+  const selectedTechnician = techniciansForSelectedCategory.find(
     ({ id }) => id === draft.technicianId,
   );
   const selectedCategory = repairCategories.find(
@@ -144,6 +172,21 @@ export default function ServiceRequestScreen({
   ) => {
     setDraft((currentDraft) => ({ ...currentDraft, [key]: value }));
     setErrors((currentErrors) => ({ ...currentErrors, [key]: undefined }));
+  };
+
+  const updateCategory = (category: string) => {
+    setDraft((currentDraft) => ({
+      ...currentDraft,
+      category,
+      technicianId:
+        getDemoCategoryForTechnician(
+          currentDraft.technicianId,
+          selectableTechnicians,
+        ) === category
+          ? currentDraft.technicianId
+          : null,
+    }));
+    setErrors((currentErrors) => ({ ...currentErrors, category: undefined }));
   };
 
   const validateDraft = () => {
@@ -181,6 +224,21 @@ export default function ServiceRequestScreen({
       return;
     }
     onBack();
+  };
+
+  const completeRequest = () => {
+    const requestId = onSubmit({
+      technicianId: draft.technicianId,
+      category: draft.category,
+      problemTitle: draft.problemTitle.trim(),
+      description: draft.problemDescription.trim(),
+      preferredServiceDate: draft.preferredDate,
+      preferredTime: draft.preferredTime,
+      location: draft.location.trim(),
+      additionalNotes: draft.additionalNotes.trim(),
+    });
+    setCreatedRequestId(requestId);
+    setStep('confirmation');
   };
 
   const renderError = (field: RequiredField) => {
@@ -276,13 +334,18 @@ export default function ServiceRequestScreen({
                   <Text style={styles.confirmationCheck}>✓</Text>
                 </View>
                 <Text style={styles.confirmationTitle}>
-                  Request preview complete
+                  Request added
                 </Text>
                 <Text style={styles.confirmationMessage}>
-                  This was only a frontend demonstration. No service request
-                  was sent, saved or shared with a technician.
+                  This request is available in this app session only. It was
+                  not sent to a technician and will be cleared when you close
+                  or reload the app.
                 </Text>
                 <View style={styles.confirmationSummary}>
+                  <SummaryRow
+                    label="Request ID"
+                    value={createdRequestId ?? 'Unavailable'}
+                  />
                   <SummaryRow
                     label="Category"
                     value={draft.category || 'Not selected'}
@@ -298,13 +361,13 @@ export default function ServiceRequestScreen({
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  onPress={onBack}
+                  onPress={onViewRequests}
                   style={({ pressed }) => [
                     styles.primaryButton,
                     pressed && styles.pressed,
                   ]}
                 >
-                  <Text style={styles.primaryButtonText}>Return</Text>
+                  <Text style={styles.primaryButtonText}>View my requests</Text>
                 </Pressable>
               </View>
             ) : (
@@ -321,12 +384,14 @@ export default function ServiceRequestScreen({
 
                 <View style={styles.disclaimer}>
                   <Text style={styles.disclaimerTitle}>
-                    Nothing will be sent or stored
+                    Fictional demo — no technician will be contacted
                   </Text>
                   <Text style={styles.disclaimerText}>
-                    This is a frontend demonstration. Do not enter phone
-                    numbers, exact home addresses, access codes or other
-                    sensitive information.
+                    Request details stay in memory for this app session only.
+                    Nothing is sent to a technician or stored in a database;
+                    details are cleared when you close or reload the app. Do
+                    not enter phone numbers, exact home addresses, access codes
+                    or other sensitive information.
                   </Text>
                 </View>
 
@@ -366,7 +431,7 @@ export default function ServiceRequestScreen({
                               Leave technician open
                             </Text>
                           </Pressable>
-                          {demoTechnicians.map((technician) => (
+                          {techniciansForSelectedCategory.map((technician) => (
                             <Pressable
                               accessibilityRole="button"
                               key={technician.id}
@@ -403,7 +468,7 @@ export default function ServiceRequestScreen({
                               accessibilityState={{ selected: isSelected }}
                               key={category.title}
                               onPress={() =>
-                                updateDraft('category', category.title)
+                                updateCategory(category.title)
                               }
                               style={[
                                 styles.categoryChoice,
@@ -584,14 +649,14 @@ export default function ServiceRequestScreen({
 
                     <Pressable
                       accessibilityRole="button"
-                      onPress={() => setStep('confirmation')}
+                      onPress={completeRequest}
                       style={({ pressed }) => [
                         styles.primaryButton,
                         pressed && styles.pressed,
                       ]}
                     >
                       <Text style={styles.primaryButtonText}>
-                        Complete demo
+                        Submit demo request
                       </Text>
                     </Pressable>
                   </>
@@ -621,7 +686,7 @@ const colors = {
   redText: '#9A3412',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

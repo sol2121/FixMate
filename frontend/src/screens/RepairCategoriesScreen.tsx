@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -9,38 +8,158 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { repairGuides } from '../data/repairGuides';
+import type { RepairGuide } from '../data/repairGuides';
 import { repairCategories as categories } from '../data/repairCategories';
 
 type RepairCategoriesScreenProps = {
+  guides: RepairGuide[];
   initialSelectedCategory?: string | null;
-  backLabel?: string;
+  initialSearchText?: string;
   onBack: () => void;
   onSelectGuide: (guideId: string) => void;
 };
 
 export default function RepairCategoriesScreen({
+  guides,
   initialSelectedCategory = null,
-  backLabel = '← Home',
+  initialSearchText = '',
   onBack,
   onSelectGuide,
 }: RepairCategoriesScreenProps) {
-  const styles = useThemedStyles(baseStyles);
-  const [searchText, setSearchText] = useState('');
+  const [searchText, setSearchText] = useState(initialSearchText);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(
     initialSelectedCategory,
   );
+
 
   const filteredCategories = useMemo(() => {
     const query = searchText.trim().toLocaleLowerCase();
     if (!query) return categories;
 
-    return categories.filter((category) =>
-      `${category.title} ${category.subtitle}`
-        .toLocaleLowerCase()
-        .includes(query),
-    );
+    const words = query
+      .split(/[\s,.;!?]+/)
+      .filter((word) => word.length > 2)
+      .filter(
+        (word) =>
+          ![
+            'the',
+            'my',
+            'is',
+            'are',
+            'not',
+            'does',
+            'doesnt',
+            'dont',
+            'and',
+            'for',
+            'from',
+            'with',
+            'this',
+            'that',
+            'what',
+            'why',
+            'how',
+          ].includes(word),
+      );
+
+    const categoryKeywords: Record<string, string[]> = {
+      'Electric Stove': [
+        'electric',
+        'stove',
+        'cooker',
+        'heating',
+        'heat',
+        'burner',
+        'cooking',
+        'oven',
+        'hotplate',
+      ],
+      'Light Switch': [
+        'switch',
+        'light',
+        'lighting',
+        'wall',
+        'lamp',
+        'bulb',
+        'buzzing',
+      ],
+      'Power Adapter': [
+        'adapter',
+        'charger',
+        'charging',
+        'power',
+        'plug',
+        'socket',
+        'cable',
+        'device',
+      ],
+      'Basic Water and Plumbing': [
+        'water',
+        'plumbing',
+        'tap',
+        'faucet',
+        'leak',
+        'leaking',
+        'dripping',
+        'pipe',
+        'drain',
+      ],
+    };
+
+    return categories.filter((category) => {
+      const categoryText = [
+        category.title,
+        category.subtitle,
+        category.safetyNote ?? '',
+        ...(categoryKeywords[category.title] ?? []),
+      ]
+        .join(' ')
+        .toLocaleLowerCase();
+
+      return words.some((word) => categoryText.includes(word));
+    });
   }, [searchText]);
+
+
+  const filteredGuides = useMemo(
+    () => {
+      const query = searchText.trim().toLocaleLowerCase();
+      return guides.filter((guide) => {
+        const matchesCategory =
+          !selectedCategory || guide.category === selectedCategory;
+        const searchableText = [
+          guide.title,
+          guide.category,
+          guide.summary,
+          guide.problemDescription,
+          guide.videoTitle,
+          guide.videoDescription,
+          guide.hazardWarning,
+          ...guide.searchKeywords,
+          ...guide.toolsPreparation,
+          guide.amharic.category,
+          guide.amharic.title,
+          guide.amharic.summary,
+          guide.amharic.problemDescription,
+          guide.amharic.videoTitle,
+          guide.amharic.videoDescription,
+          guide.amharic.hazardWarning,
+          ...guide.amharic.toolsPreparation,
+          ...guide.steps.map(({ title, instruction }) => `${title} ${instruction}`),
+          ...guide.amharic.steps.map(
+            ({ title, instruction }) => `${title} ${instruction}`,
+          ),
+        ]
+          .join(' ')
+          .toLocaleLowerCase();
+
+        return (
+          matchesCategory && (!query || searchableText.includes(query))
+        );
+      });
+    },
+    [guides, searchText, selectedCategory],
+  );
 
   const selectedDetails = categories.find(
     (category) => category.title === selectedCategory,
@@ -64,7 +183,7 @@ export default function RepairCategoriesScreen({
                 pressed && styles.pressed,
               ]}
             >
-              <Text style={styles.backText}>{backLabel}</Text>
+              <Text style={styles.backText}>← Home</Text>
             </Pressable>
             <Text style={styles.brand}>Fix-Mate</Text>
           </View>
@@ -72,7 +191,7 @@ export default function RepairCategoriesScreen({
           <Text style={styles.eyebrow}>BROWSE SERVICES</Text>
           <Text style={styles.title}>Repair Categories</Text>
           <Text style={styles.description}>
-            Choose a category to explore the kind of help you may need.
+            Browse practical guides for these four household repair areas.
           </Text>
 
           <View style={styles.searchBox}>
@@ -81,7 +200,7 @@ export default function RepairCategoriesScreen({
               accessibilityLabel="Search repair categories"
               value={searchText}
               onChangeText={setSearchText}
-              placeholder="Search categories"
+              placeholder="Search repair areas or guides"
               placeholderTextColor={colors.slate400}
               returnKeyType="search"
               style={styles.searchInput}
@@ -132,7 +251,7 @@ export default function RepairCategoriesScreen({
           )}
 
           <View style={styles.listHeading}>
-            <Text style={styles.listTitle}>All categories</Text>
+            <Text style={styles.listTitle}>Repair areas</Text>
             <Text style={styles.resultCount}>
               {filteredCategories.length}
             </Text>
@@ -148,10 +267,7 @@ export default function RepairCategoriesScreen({
                     accessibilityRole="button"
                     accessibilityState={{ selected: isSelected }}
                     key={category.title}
-                    onPress={() => {
-                      setSelectedCategory(category.title);
-                      onSelectGuide(category.guideId);
-                    }}
+                    onPress={() => setSelectedCategory(category.title)}
                     style={({ pressed }) => [
                       styles.categoryCard,
                       isSelected && styles.categoryCardSelected,
@@ -189,37 +305,49 @@ export default function RepairCategoriesScreen({
               <Text style={styles.emptyIcon}>🔎</Text>
               <Text style={styles.emptyTitle}>No categories found</Text>
               <Text style={styles.emptyMessage}>
-                Try “stove”, “light switch”, “adapter”, or “plumbing”.
+                Try “stove”, “switch”, “adapter”, or “water”.
               </Text>
             </View>
           )}
 
           <View style={styles.listHeading}>
-            <Text style={styles.listTitle}>Repair guides</Text>
+            <Text style={styles.listTitle}>
+              {selectedCategory
+                ? `${selectedCategory} Repair Guides`
+                : 'All Repair Guides'}
+            </Text>
           </View>
-          <View style={styles.guideList}>
-            {repairGuides.map((guide) => (
-              <Pressable
-                accessibilityRole="button"
-                key={guide.id}
-                onPress={() => onSelectGuide(guide.id)}
-                style={({ pressed }) => [
-                  styles.guideCard,
-                  pressed && styles.pressed,
-                ]}
-              >
-                <View style={styles.guideIconWrap}>
-                  <Text style={styles.guideIcon}>{guide.categoryIcon}</Text>
-                </View>
-                <View style={styles.guideCopy}>
-                  <Text style={styles.guideTitle}>{guide.title}</Text>
-                  <Text style={styles.guideCategory}>{guide.category}</Text>
-                  <Text style={styles.guideSummary}>{guide.summary}</Text>
-                </View>
-                <Text style={styles.chevron}>›</Text>
-              </Pressable>
-            ))}
-          </View>
+          {filteredGuides.length > 0 ? (
+            <View style={styles.guideList}>
+              {filteredGuides.map((guide) => (
+                <Pressable
+                  accessibilityRole="button"
+                  key={guide.id}
+                  onPress={() => onSelectGuide(guide.id)}
+                  style={({ pressed }) => [
+                    styles.guideCard,
+                    pressed && styles.pressed,
+                  ]}
+                >
+                  <View style={styles.guideIconWrap}>
+                    <Text style={styles.guideIcon}>{guide.categoryIcon}</Text>
+                  </View>
+                  <View style={styles.guideCopy}>
+                    <Text style={styles.guideTitle}>{guide.title}</Text>
+                    <Text style={styles.guideCategory}>{guide.category}</Text>
+                    <Text style={styles.guideSummary}>{guide.summary}</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : (
+            <View style={styles.emptyState}>
+              <Text style={styles.emptyMessage}>
+                No guides match this search. Try another repair term.
+              </Text>
+            </View>
+          )}
 
           <Text style={styles.footer}>
             For hazardous or specialist work, contact a qualified technician.
@@ -246,7 +374,7 @@ const colors = {
   redText: '#9A3412',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

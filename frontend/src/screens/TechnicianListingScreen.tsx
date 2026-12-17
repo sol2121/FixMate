@@ -1,4 +1,3 @@
-import { useThemedStyles } from '../theme/ThemeContext';
 import { useMemo, useState } from 'react';
 import {
   Pressable,
@@ -9,33 +8,65 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { demoTechnicians } from '../data/demoTechnicians';
+import {
+  getDemoTechnicianForCategory,
+  type DemoTechnician,
+} from '../data/demoTechnicians';
+import { repairCategories } from '../data/repairCategories';
 
 type SortOption = 'rating' | 'completedJobs';
 
 type TechnicianListingScreenProps = {
+  technicians: DemoTechnician[];
+  initialCategory?: string | null;
   onBack: () => void;
   onSelectTechnician: (technicianId: string) => void;
 };
 
-const specialties = [
-  'All specialties',
-  ...Array.from(new Set(demoTechnicians.map(({ specialty }) => specialty))),
-];
-
 export default function TechnicianListingScreen({
+  technicians,
+  initialCategory = null,
   onBack,
   onSelectTechnician,
 }: TechnicianListingScreenProps) {
-  const styles = useThemedStyles(baseStyles);
-  const [searchText, setSearchText] = useState('');
+  const approvedTechnicians = useMemo(
+    () =>
+      technicians.filter(({ approvalStatus }) => approvalStatus === 'Approved'),
+    [technicians],
+  );
+  const initialSpecialist = initialCategory
+    ? getDemoTechnicianForCategory(initialCategory, approvedTechnicians)
+    : undefined;
+  const categoryTechnicians = useMemo(
+    () =>
+      repairCategories.flatMap(({ title }) => {
+        const technician = getDemoTechnicianForCategory(
+          title,
+          approvedTechnicians,
+        );
+        return technician ? [technician] : [];
+      }),
+    [approvedTechnicians],
+  );
+  const specialties = useMemo(
+    () => [
+      'All specialties',
+      ...Array.from(
+        new Set(categoryTechnicians.map(({ specialty }) => specialty)),
+      ),
+    ],
+    [categoryTechnicians],
+  );
+  const [searchText, setSearchText] = useState(
+    initialSpecialist?.specialty ?? initialCategory ?? '',
+  );
   const [selectedSpecialty, setSelectedSpecialty] =
     useState('All specialties');
   const [sortBy, setSortBy] = useState<SortOption>('rating');
 
   const filteredTechnicians = useMemo(() => {
     const query = searchText.trim().toLocaleLowerCase();
-    return demoTechnicians
+    return categoryTechnicians
       .filter((technician) => {
         const matchesSearch =
           query.length === 0 ||
@@ -53,7 +84,7 @@ export default function TechnicianListingScreen({
           : second.completedJobs - first.completedJobs ||
             second.rating - first.rating,
       );
-  }, [searchText, selectedSpecialty, sortBy]);
+  }, [categoryTechnicians, searchText, selectedSpecialty, sortBy]);
 
   return (
     <SafeAreaView style={styles.safeArea}>
@@ -81,7 +112,9 @@ export default function TechnicianListingScreen({
           <Text style={styles.eyebrow}>LOCAL HELP · DILLA</Text>
           <Text style={styles.title}>Find a Technician</Text>
           <Text style={styles.description}>
-            Browse sample profiles and choose a specialty to explore.
+            {initialCategory
+              ? `Sample technician profiles for ${initialCategory}.`
+              : 'Browse sample profiles and choose a specialty to explore.'}
           </Text>
 
           <View style={styles.disclaimer}>
@@ -260,9 +293,15 @@ export default function TechnicianListingScreen({
           ) : (
             <View style={styles.emptyState}>
               <Text style={styles.emptyIcon}>⌕</Text>
-              <Text style={styles.emptyTitle}>No technicians found</Text>
+              <Text style={styles.emptyTitle}>
+                {initialCategory
+                  ? `No sample specialist for ${initialCategory}`
+                  : 'No technicians found'}
+              </Text>
               <Text style={styles.emptyMessage}>
-                Try another name or specialty, or clear the current filters.
+                {initialCategory
+                  ? 'You can clear the search to browse all available demo profiles.'
+                  : 'Try another name or specialty, or clear the current filters.'}
               </Text>
               <Pressable
                 accessibilityRole="button"
@@ -306,7 +345,7 @@ const colors = {
   mutedBackground: '#F1F5F9',
 } as const;
 
-const baseStyles = StyleSheet.create({
+const styles = StyleSheet.create({
   safeArea: {
     backgroundColor: colors.background,
     flex: 1,

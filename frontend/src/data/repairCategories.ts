@@ -2,41 +2,36 @@ export type RepairCategory = {
   title: string;
   icon: string;
   subtitle: string;
-  safetyNote: string;
-  guideId: string;
+  safetyNote?: string;
 };
 
 export const repairCategories: RepairCategory[] = [
   {
-    title: 'Electric stove-related problems',
-    icon: '⚡',
-    subtitle: 'General warning signs and safe next steps for a stove.',
+    title: 'Electric Stove',
+    icon: '🍳',
+    subtitle: 'Safe checks for a household electric cooker.',
     safetyNote:
-      'Do not open the stove or touch wiring. Stop using it if you notice smoke, sparks, a burning smell, or visible damage, and contact a qualified technician.',
-    guideId: 'electric-stove-problem',
+      'Do not remove stove panels or touch wiring. Stop using it if you notice smoke, sparks, a burning smell, or repeated breaker trips.',
   },
   {
-    title: 'Light switch problems',
+    title: 'Light Switch',
     icon: '💡',
-    subtitle: 'Notice common switch issues and when to call an electrician.',
+    subtitle: 'Basic checks for a household wall light switch.',
     safetyNote:
-      'Do not remove the switch cover or touch wiring. A hot, sparking, buzzing, or damaged switch needs assessment by a qualified electrician.',
-    guideId: 'light-switch-problem',
+      'Never remove the switch cover or touch wiring. If the switch is hot, buzzing, cracked, or sparking, keep clear and contact an electrician.',
   },
   {
-    title: 'Power adapter problems',
+    title: 'Power Adapter',
     icon: '🔌',
-    subtitle: 'Identify adapter warning signs without opening it.',
+    subtitle: 'Check a household device adapter and its connection.',
     safetyNote:
-      'Do not use or open an adapter that is hot, damaged, wet, sparking, or smells burnt. Contact a qualified technician if it appears unsafe.',
-    guideId: 'power-adapter-problem',
+      'Do not open an adapter or use damaged, hot, wet, or sparking equipment. Unplug it by gripping the plug, not the cable.',
   },
   {
-    title: 'Basic plumbing and water-related problems',
+    title: 'Basic Water and Plumbing',
     icon: '🚰',
-    subtitle: 'Leaks, taps, and other basic water-related concerns.',
+    subtitle: 'Low-risk checks for a small tap or water leak.',
     safetyNote:
-      'Keep away from water near electrical equipment. For a major leak or any gas smell, move away and contact a qualified professional or local emergency service.',
-    guideId: 'basic-plumbing-water-problem',
+      'Keep away from water near electrical equipment. For a major leak or water you cannot safely contain, move away and contact a plumber.',
   },
 ];
